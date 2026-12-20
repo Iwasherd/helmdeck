@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- Host page for chat widgets. A srcdoc iframe inherits the Helmdeck page CSP, which blocks inline
+     scripts, so widgets load here instead: this page has its own CSP (inline code, no network).
+     The widget document comes in the URL hash; the iframe sandbox gives it an opaque origin. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:">
+</head><body><script>
+(function () {
+  var doc = '';
+  try { doc = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
+  if (!doc) return;
+  // An out-of-process frame can start before it knows its size; widgets measure layout on start.
+  var tries = 0;
+  (function start() {
+    if (!window.innerWidth && tries++ < 50) { setTimeout(start, 20); return; }
+    document.open();
+    document.write(doc);
+    document.close();
+  })();
+})();
+</script></body></html>

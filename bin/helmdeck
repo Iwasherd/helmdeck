@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Helmdeck launcher
+set -euo pipefail
+
+SCRIPT="$0"
+if command -v realpath >/dev/null 2>&1; then
+  SCRIPT="$(realpath "$SCRIPT")"
+else
+  SCRIPT_DIR="$(cd "$(dirname "$SCRIPT")" && pwd -P)"
+  SCRIPT="$SCRIPT_DIR/$(basename "$SCRIPT")"
+fi
+cd "$(dirname "$SCRIPT")/.." || exit 1
+
+# Machine-specific settings live outside the repository so source syncs do not
+# overwrite them. Export every assignment while sourcing the file.
+if [ "$(uname -s)" = "Darwin" ]; then
+  DECK_ENV_FILE="$HOME/Library/Application Support/helmdeck/deck.env"
+else
+  DECK_ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/helmdeck/deck.env"
+fi
+# Before the first Helmdeck start the profile still sits at the pre-rename path.
+LEGACY_ENV_FILE="${DECK_ENV_FILE/\/helmdeck\//\/claude-deck\/}"
+if [ ! -f "$DECK_ENV_FILE" ] && [ -f "$LEGACY_ENV_FILE" ]; then
+  DECK_ENV_FILE="$LEGACY_ENV_FILE"
+fi
+if [ -f "$DECK_ENV_FILE" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$DECK_ENV_FILE"
+  set +a
+fi
+
+# When launched from an icon the session PATH has no nvm/bun — add them ourselves
+if [ -s "$HOME/.nvm/nvm.sh" ]; then
+  # shellcheck disable=SC1090
+  . "$HOME/.nvm/nvm.sh"
+  nvm use --silent "${DECK_NODE_VERSION:-default}" >/dev/null 2>&1 || true
+fi
+if [ -x /opt/homebrew/bin/brew ]; then eval "$(/opt/homebrew/bin/brew shellenv)"; fi
+if [ -x /usr/local/bin/brew ]; then eval "$(/usr/local/bin/brew shellenv)"; fi
+export PATH="$HOME/.nvm/versions/node/v24.13.0/bin:$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+# The microphone must not mute other sound: Chromium tags getUserMedia
+# with the "phone" role, and PulseAudio/PipeWire (module-role-ducking) ducks the others.
+# Force the role to "music" for all streams of the process.
+export PULSE_PROP_OVERRIDE="media.role=music"
+
+# Logs of each launch go to logs/, keep the last 10
+mkdir -p logs
+LOG="logs/launch-$(date +%Y%m%d-%H%M%S).log"
+{ ls -1t logs/launch-*.log 2>/dev/null || true; } \
+  | tail -n +11 \
+  | while IFS= read -r old_log; do rm -f -- "$old_log"; done
+
+{
+  echo "=== Helmdeck launch $(date '+%Y-%m-%dT%H:%M:%S%z') ==="
+  echo "PWD=$PWD"
+  echo "DISPLAY=${DISPLAY:-<unset>} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-<unset>} XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-<unset>}"
+  echo "PATH=$PATH"
+} >>"$LOG" 2>&1
+
+# The renderer is built by Vite into dist/renderer. Rebuild ONLY if the sources
+# are newer than the last build (or there is none) — otherwise launching from the icon is instant.
+NEED_BUILD=0
+if [ ! -f dist/renderer/index.html ]; then
+  NEED_BUILD=1
+elif find src/renderer -type f -not -path 'src/renderer/public/vendor/vs/*' \
+        -newer dist/renderer/index.html -print -quit 2>/dev/null | grep -q .; then
+  NEED_BUILD=1
+fi
+if [ "$NEED_BUILD" = "1" ]; then
+  echo "=== vite build (sources changed) ===" >>"$LOG"
+  ./node_modules/.bin/vite build >>"$LOG" 2>&1 || echo "vite build FAILED — launching existing dist" >>"$LOG"
+else
+  echo "=== dist is up to date, build skipped ===" >>"$LOG"
+fi
+
+# Keep the supervisor outside Electron: native crashes such as SIGTRAP cannot be
+# caught by app code. A clean Electron exit still stops Helmdeck normally.
+export DECK_SUPERVISOR_LOG="$LOG"
+SUPERVISOR="$PWD/scripts/deck-supervisor.sh"
+
+# node_modules/.bin/electron resolves the platform-specific executable on Linux and macOS.
+if [ "$(uname -s)" = "Darwin" ]; then
+  exec "$SUPERVISOR" ./node_modules/.bin/electron . "$@"
+fi
+exec "$SUPERVISOR" ./node_modules/.bin/electron . --no-sandbox --class=helmdeck "$@"

@@ -1,0 +1,75 @@
+/* App shell layout (redesign R2b): the root grid + mode rail. The titlebar/side/ctxbar
+   component styles live in ds.css; this file is the app-specific skeleton that slots the
+   existing columns to the right of the rail. */
+
+/* Fill the #app flex host. */
+#app { display: flex; height: 100vh; }
+#app > .deck-shell { flex: 1; min-width: 0; height: 100%; }
+
+.deck-shell { display: flex; flex-direction: column; }
+
+/* Body: rail + content columns (fills under the OS title bar). */
+.deck-shell .deck-body { flex: 1; display: flex; min-height: 0; min-width: 0; }
+
+/* The existing column layout (sidebar · chat · viewer · browser) lives here. */
+.deck-shell .deck-content { display: flex; flex: 1; min-width: 0; min-height: 0; }
+
+/* ── Editor mode: file editor takes the center, chat docks to the side ──────
+   (the reverse of chat mode, where chat is central and the viewer is the side panel). */
+.deck-shell .deck-content.mode-editor #split-side,
+.deck-shell .deck-content.mode-editor #split-viewer,
+.deck-shell .deck-content.mode-editor #split-browser { display: none; }
+.deck-shell .deck-content.mode-editor #col-side { order: 0; }
+.deck-shell .deck-content.mode-editor #col-viewer { order: 1; flex: 1 1 auto; width: auto !important; }
+.deck-shell .deck-content.mode-editor #col-chat { order: 2; flex: 0 0 420px; min-width: 340px; border-left: 1px solid var(--line); }
+
+/* ── Island mount-wrapper passthroughs ─────────────────────
+   The migrated islands (FileTree → #file-tree, ChangesList → #changes-list) render their own
+   scroll container (flex:1 + overflow:auto) into these wrapper divs. The wrappers must forward
+   the flex height, exactly like #messages-mount already does in styles.css; otherwise the inner
+   scroller collapses and the whole sidebar stops scrolling. */
+#tree-wrap #file-tree-mount,
+#changes-view #changes-list-mount {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+}
+
+/* ── Mode rail (56px) ─────────────────────────────────── */
+.deck-shell .rail {
+  width: 56px; flex: none;
+  background: var(--bg-sunken); border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; align-items: center;
+  gap: 6px; padding: 10px 0;
+}
+.deck-shell .rail .railbtn {
+  width: 36px; height: 36px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: var(--radius-sm); cursor: pointer;
+  background: transparent; color: var(--text-dim);
+  transition: background .14s, color .14s;
+}
+.deck-shell .rail .railbtn:hover { background: var(--surface); color: var(--text); }
+.deck-shell .rail .railbtn.active { background: var(--accent-subtle); color: var(--accent); }
+.deck-shell .rail .railbtn > span:first-child { width: 18px; height: 18px; }
+.deck-shell .rail .spacer { flex: 1; }
+
+/* ── Sidebar: search chip + section label (design §3) ──── */
+#col-side .side-search {
+  display: flex; align-items: center; gap: 8px;
+  margin: 2px 10px 8px; padding: 0 10px; height: 32px;
+  background: var(--bg-sunken); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); color: var(--text-muted);
+  font: inherit; font-size: 13px; cursor: pointer;
+  transition: border-color .14s, color .14s;
+}
+#col-side .side-search:hover { border-color: var(--border-strong); color: var(--text-dim); }
+#col-side .side-search .ss-label { flex: 1; text-align: left; }
+#col-side .side-search > .i-lucide-search { width: 14px; height: 14px; }
+#col-side .kbd {
+  font-family: var(--font-mono); font-size: 11px; color: var(--text-muted);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 4px; padding: 1px 5px;
+}
+#col-side .side-label {
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--text-muted); padding: 6px 14px 4px;
+}

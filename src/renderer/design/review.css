@@ -1,0 +1,342 @@
+/* Helmdeck app — review mode styles. Uses ds.css tokens. Ported from the design handoff. */
+
+/* Review mode replaces the normal columns inside .deck-content. */
+.deck-shell .deck-content.mode-review > *:not(.review-root):not(.review-keepalive) { display: none !important; }
+.deck-shell .deck-content.mode-review #split-browser,
+.deck-shell .deck-content.mode-review #col-browser {
+  display: none !important;
+  pointer-events: none !important;
+}
+.deck-shell .deck-content.mode-review webview,
+.deck-shell .deck-content.mode-review #br-view {
+  display: none !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+.deck-shell .review-keepalive { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.deck-shell .review-keepalive[hidden] { display: none !important; }
+.deck-shell .review-root { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.deck-shell .review-body { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.deck-shell .review-main { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+@media (max-width: 1200px) {
+  .deck-shell .review-main > .ctxbar { height: auto; min-height: 50px; flex-wrap: wrap; gap: 5px; padding: 6px 10px; }
+  .deck-shell .review-main > .ctxbar > :not(.grow) { flex: none; }
+}
+.deck-shell .review-main > .semantic-view .semantic-body { max-height: min(420px, 42vh); }
+
+.deck-shell .rv-briefing { flex: 1; overflow: auto; min-width: 0; padding: 28px max(24px, calc((100% - 920px) / 2)); color: var(--ink); }
+.deck-shell .rv-briefing-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.deck-shell .rv-briefing-head h2 { margin: 0 0 4px; font-size: 17px; font-weight: 650; }
+.deck-shell .rv-briefing-head .mono { font-size: 11px; overflow-wrap: anywhere; }
+.deck-shell .rv-briefing-language { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+.deck-shell .rv-briefing-language select { min-width: 112px; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.deck-shell .rv-briefing-variant { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; flex: none; }
+.deck-shell .rv-briefing-variant button { height: 30px; padding: 0 10px; border: 0; background: var(--panel); color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.deck-shell .rv-briefing-variant button + button { border-left: 1px solid var(--line); }
+.deck-shell .rv-briefing-variant button.active { background: var(--accent); color: var(--accent-ink); }
+.deck-shell .rv-briefing-user-changes { border-top: 1px solid var(--line); padding-top: 20px; }
+.deck-shell .rv-briefing-user-changes > h2 { margin: 0 0 18px; font-size: 16px; }
+.deck-shell .rv-briefing-user-change { padding: 0 0 20px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+.deck-shell .rv-briefing-user-change h3 { margin: 0 0 14px; font-size: 14px; }
+.deck-shell .rv-briefing-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.deck-shell .rv-briefing-comparison > div { border-top: 2px solid var(--line); padding-top: 10px; min-width: 0; }
+.deck-shell .rv-briefing-comparison > div:last-child { border-color: var(--accent); }
+.deck-shell .rv-briefing-user-change strong { font-size: 12px; color: var(--ink); }
+.deck-shell .rv-briefing-user-change p { color: var(--ink-2); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .deck-shell .rv-briefing-comparison { grid-template-columns: 1fr; } }
+.deck-shell .rv-briefing h1 { font-size: 23px; line-height: 1.25; margin: 24px 0 10px; overflow-wrap: anywhere; }
+.deck-shell .rv-briefing-overview { color: var(--ink-2); font-size: 14px; line-height: 1.6; margin: 0 0 18px; overflow-wrap: anywhere; }
+.deck-shell .rv-briefing-diagrams, .deck-shell .rv-briefing-code-walkthroughs { border-top: 1px solid var(--line); padding-top: 22px; }
+.deck-shell .rv-briefing-diagrams > h2, .deck-shell .rv-briefing-code-walkthroughs > h2 { margin: 0 0 18px; font-size: 16px; }
+.deck-shell .rv-briefing-diagram, .deck-shell .rv-briefing-code-walkthrough { padding: 0 0 22px; margin-bottom: 22px; border-bottom: 1px solid var(--line); min-width: 0; }
+.deck-shell .rv-briefing-diagram h3, .deck-shell .rv-briefing-code-walkthrough h3 { margin: 0 0 7px; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.deck-shell .rv-briefing-diagram p, .deck-shell .rv-briefing-code-walkthrough p { margin: 0 0 14px; color: var(--ink-2); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.deck-shell .rv-briefing-flow-steps { display: flex; gap: 23px; overflow-x: auto; margin: 18px 0 0; padding: 0 0 7px; list-style: none; }
+.deck-shell .rv-briefing-flow-steps li { position: relative; flex: 1 0 170px; min-width: 0; padding: 11px 0 0; border-top: 2px solid var(--accent); }
+.deck-shell .rv-briefing-flow-steps li:not(:last-child)::after { content: '→'; position: absolute; right: -18px; top: 8px; color: var(--accent); font-size: 18px; }
+.deck-shell .rv-briefing-flow-steps strong, .deck-shell .rv-briefing-flow-steps span, .deck-shell .rv-briefing-flow-steps small { display: block; overflow-wrap: anywhere; }
+.deck-shell .rv-briefing-flow-steps strong { font-size: 12px; margin-bottom: 8px; }
+.deck-shell .rv-briefing-flow-steps span { color: var(--ink-2); font-size: 12px; line-height: 1.45; }
+.deck-shell .rv-briefing-flow-steps small { color: var(--ink-3); font: 10px var(--mono); margin-top: 12px; }
+.deck-shell .rv-briefing-meta { color: var(--ink-3); font: 11px var(--mono); margin-top: 18px; overflow-wrap: anywhere; }
+.deck-shell .rv-briefing-status, .deck-shell .rv-briefing-error, .deck-shell .rv-briefing-empty { display: flex; align-items: center; gap: 9px; padding: 18px 0; font-size: 13px; color: var(--ink-2); }
+.deck-shell .rv-briefing-error { color: var(--del); overflow-wrap: anywhere; }
+.deck-shell .rv-briefing-chapters { border-top: 1px solid var(--line); }
+.deck-shell .rv-briefing-chapter { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 22px 0; border-bottom: 1px solid var(--line); }
+.deck-shell .rv-briefing-num { color: var(--accent); font: 12px var(--mono); padding-top: 3px; }
+.deck-shell .rv-briefing-chapter h3, .deck-shell .rv-briefing-questions h3 { font-size: 15px; margin: 0 0 7px; font-weight: 650; }
+.deck-shell .rv-briefing-chapter p { color: var(--ink-2); font-size: 13px; line-height: 1.55; margin: 0; overflow-wrap: anywhere; }
+.deck-shell .rv-briefing-chapter .rv-briefing-detail { color: var(--ink); margin-top: 11px; }
+.deck-shell .rv-briefing-chapter ul, .deck-shell .rv-briefing-questions ul { margin: 10px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 12.5px; line-height: 1.6; }
+.deck-shell .rv-briefing-chapter li, .deck-shell .rv-briefing-questions li { margin: 4px 0; overflow-wrap: anywhere; }
+.deck-shell .rv-briefing-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.deck-shell .rv-briefing-refs button { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 7px; color: var(--accent); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); cursor: pointer; font: 11px var(--mono); overflow-wrap: anywhere; text-align: left; }
+.deck-shell .rv-briefing-refs button:hover { background: var(--panel-2); }
+.deck-shell .rv-briefing-code-walkthrough h3 button { padding: 0; border: 0; background: none; color: var(--accent); font: 12px var(--mono); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.deck-shell .rv-briefing-code-walkthrough h3 button span { margin-right: 6px; }
+.deck-shell .rv-briefing-code-walkthrough pre { margin: 12px 0; padding: 14px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink-2); font: 12px/1.6 var(--mono); }
+.deck-shell .rv-briefing-code-walkthrough code span { display: block; white-space: pre; }
+.deck-shell .rv-briefing-code-walkthrough code .added { color: var(--add); }
+.deck-shell .rv-briefing-code-walkthrough code .removed { color: var(--del); }
+.deck-shell .rv-briefing-code-walkthrough .rv-briefing-impact { margin-bottom: 0; color: var(--ink); }
+.deck-shell .rv-briefing-questions { padding: 22px 0; }
+
+/* empty state (not connected / no PR / loading / error) — fills the review area, no mock data */
+.deck-shell .rv-empty {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 40px; text-align: center; color: var(--ink-3);
+}
+.deck-shell .rv-empty-i { width: 30px; height: 30px; opacity: .65; }
+.deck-shell .rv-empty.err .rv-empty-i { color: var(--del); }
+.deck-shell .rv-empty-t { font-size: 13.5px; color: var(--ink-2); max-width: 380px; }
+
+/* count badge on the rail icon */
+.deck-shell .rail .iconbtn { position: relative; }
+.deck-shell .rail-cnt {
+  position: absolute; top: 3px; right: 3px; min-width: 13px; height: 13px;
+  border-radius: 7px; padding: 0 3px; background: var(--accent); color: var(--accent-ink);
+  font-size: 9px; font-weight: 700; line-height: 13px; text-align: center; font-family: var(--mono);
+}
+
+/* branch card in the panel */
+.deck-shell .pr-card {
+  margin: 8px 10px 10px; padding: 11px 12px; border: 1px solid var(--line);
+  border-radius: var(--radius); background: var(--panel-2);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.deck-shell .pr-title { font-size: 13px; font-weight: 650; line-height: 1.35; letter-spacing: -0.01em; }
+.deck-shell .pr-meta { font-size: 11.5px; color: var(--ink-3); font-family: var(--mono); }
+
+/* PR picker (browse all open PRs/MRs) */
+.deck-shell .pr-titlebar { position: relative; }
+.deck-shell .pr-pick {
+  display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+  padding: 4px 6px; margin: -4px -6px; border: 0; background: none; cursor: pointer;
+  font-size: 13px; font-weight: 650; line-height: 1.35; letter-spacing: -0.01em;
+  color: var(--ink); border-radius: var(--radius-sm);
+}
+.deck-shell .pr-pick:hover { background: var(--panel); }
+.deck-shell .pr-pick .i-lucide-chevrons-up-down { color: var(--ink-3); flex: none; }
+.deck-shell .pr-pick-menu {
+  position: absolute; top: 28px; left: 0; right: 0; z-index: 60;
+  min-width: 260px; max-height: 360px; overflow: auto;
+}
+.deck-shell .pr-num { color: var(--accent); font-size: 11.5px; flex: none; }
+
+/* PR action row in the panel card */
+.deck-shell .pr-actions { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.deck-shell .pr-act {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel);
+  color: var(--ink-2); font-size: 11.5px; cursor: pointer;
+}
+.deck-shell .pr-act:hover { border-color: var(--line-strong); color: var(--ink); }
+.deck-shell .pr-act.danger:hover { border-color: #e5484d; color: #e5484d; }
+.deck-shell .pr-act.ghost { border-color: transparent; background: none; padding: 0 4px; }
+.deck-shell .pr-act.ghost:hover { border-color: var(--line); }
+
+/* branch/base chips truncate instead of overflowing the narrow panel */
+.deck-shell .pr-branch { min-width: 0; max-width: 100%; overflow: hidden; }
+.deck-shell .pr-branch .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* microservices parent: stacked per-service PR pickers */
+.deck-shell .repo-list { display: flex; flex-direction: column; gap: 0; overflow-y: auto; min-height: 0; }
+.deck-shell .repo-card { gap: 6px; }
+.deck-shell .repo-h {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  font-size: 12px; font-weight: 650; color: var(--ink-2);
+}
+.deck-shell .repo-empty { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
+
+/* spinner for the refresh button while a background fetch runs */
+@keyframes rv-spin { to { transform: rotate(360deg); } }
+.deck-shell .rv-spin { display: inline-block; animation: rv-spin 0.8s linear infinite; }
+
+/* file header in the thread list */
+.deck-shell .rv-file {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px 4px; margin-top: 4px;
+  font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); cursor: pointer;
+}
+.deck-shell .rv-file:hover { color: var(--ink-2); }
+.deck-shell .rv-file.cur { color: var(--ink); }
+.deck-shell .rv-file .st { font-weight: 700; flex: none; }
+.deck-shell .rv-file .st.m { color: var(--warn); }
+.deck-shell .rv-file .st.a { color: var(--add); }
+.deck-shell .rv-file .st.d { color: var(--del); }
+.deck-shell .rv-file .cnt { margin-left: auto; color: var(--accent); font-weight: 600; }
+
+/* thread count in a file row (files layout) */
+.deck-shell .rv-fcnt {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  font-size: 10.5px; color: var(--accent); font-weight: 600;
+}
+
+/* thread row in the panel */
+.deck-shell .rv-row {
+  display: flex; gap: 9px; padding: 8px 12px; cursor: pointer; align-items: flex-start;
+  border-left: 2px solid transparent; transition: background .1s;
+}
+.deck-shell .rv-row:hover { background: var(--panel-2); }
+.deck-shell .rv-row.selected { background: var(--accent-soft); border-left-color: var(--accent); }
+.deck-shell .rv-row.done { opacity: .6; }
+.deck-shell .rv-row-top { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; }
+.deck-shell .rv-row-top .nm { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.deck-shell .rv-row-top .ln { color: var(--ink-3); font-size: 11px; }
+.deck-shell .rv-row-top .i { color: var(--ink-3); }
+.deck-shell .rv-row-top .rc { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+.deck-shell .rv-ex {
+  font-size: 12px; color: var(--ink-2); line-height: 1.45; margin-top: 1px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* review avatars */
+.deck-shell .rv-av { font-size: 9.5px; flex: none; }
+.deck-shell .avatar.rev { border: 1px solid var(--line-strong); }
+
+/* inline thread in the diff */
+.deck-shell .rv-thread {
+  margin: 8px 16px 12px 84px; max-width: 640px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: var(--panel); box-shadow: var(--shadow);
+  font-family: var(--font); line-height: 1.5; white-space: normal;
+}
+.deck-shell .rv-thread.selected { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+.deck-shell .rv-thread.resolved, .deck-shell .rv-thread.outdated { opacity: .72; }
+.deck-shell .rv-thread-h {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px;
+  border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--ink-3);
+}
+.deck-shell .rv-thread-h .i { color: var(--ink-3); }
+
+/* thread card in the summary */
+.deck-shell .rv-card {
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+  font-family: var(--font); line-height: 1.5;
+}
+.deck-shell .rv-card.selected { border-color: var(--accent-line); }
+.deck-shell .rv-card.done { opacity: .72; }
+
+/* comment */
+.deck-shell .rv-cmt { display: flex; gap: 10px; padding: 11px 14px; }
+.deck-shell .rv-cmt + .rv-cmt { border-top: 1px solid var(--line); }
+.deck-shell .rv-cmt-top { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
+.deck-shell .rv-cmt-top .nm { font-weight: 650; color: var(--ink); white-space: nowrap; }
+.deck-shell .rv-cmt-top .tm { color: var(--ink-3); font-size: 11px; white-space: nowrap; }
+.deck-shell .rv-cmt-text { font-size: 13px; line-height: 1.55; color: var(--ink-2); margin-top: 2px; text-wrap: pretty; }
+
+/* "with agent" session link */
+.deck-shell .rv-agentlink {
+  display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 9px;
+  border: 1px solid var(--accent-line); border-radius: var(--radius-sm);
+  background: var(--accent-soft); color: var(--accent);
+  font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.deck-shell .rv-agentlink .statusdot { width: 6px; height: 6px; }
+.deck-shell .rv-agentlink:hover { background: color-mix(in oklab, var(--accent) 22%, transparent); }
+
+/* thread footer: actions + reply */
+.deck-shell .rv-foot { display: flex; align-items: center; gap: 6px; padding: 9px 12px 11px; }
+.deck-shell .rv-reply { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.deck-shell .rv-reply input {
+  flex: 1; min-width: 0; height: 28px; padding: 0 10px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  background: var(--bg-sunken); color: var(--ink); font: inherit; font-size: 12.5px; outline: none;
+}
+.deck-shell .rv-reply input:focus { border-color: var(--accent-line); }
+
+/* status pills */
+.deck-shell .dv-hunk, .deck-shell .dv-hunk span { white-space: nowrap; }
+.deck-shell .dv-hunk { min-width: max-content; }
+.deck-shell .dv-expand {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-left: 16px;
+}
+.deck-shell .dv-expand button {
+  height: 22px; padding: 0 7px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--panel); color: var(--ink-2);
+  font: inherit; font-size: 11px; cursor: pointer;
+}
+.deck-shell .dv-expand button:hover:not(:disabled) { border-color: var(--line-strong); color: var(--ink); background: var(--panel-2); }
+.deck-shell .dv-expand button:disabled { opacity: .35; cursor: default; }
+.deck-shell .tag-pill.ok { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
+.deck-shell .tag-pill { display: inline-flex; align-items: center; gap: 4px; }
+.deck-shell .chip:disabled, .deck-shell .btn:disabled { opacity: .45; pointer-events: none; }
+.deck-shell .rv-debug-toggle.active {
+  border-color: var(--accent-line);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.deck-shell .rv-debug-panel {
+  position: fixed;
+  right: 14px;
+  bottom: 76px;
+  z-index: 6200;
+  width: min(460px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--panel) 94%, black);
+  color: var(--ink-2);
+  box-shadow: var(--shadow);
+  font: 11.5px/1.45 var(--mono);
+  pointer-events: none;
+}
+.deck-shell .rv-debug-title { color: var(--accent); font-weight: 700; margin-bottom: 4px; }
+.deck-shell .rv-debug-panel span { color: var(--ink); }
+.deck-shell .rv-debug-path {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  word-break: break-all;
+}
+
+/* new thread from a diff line */
+.deck-shell .dv-line { position: relative; min-width: max-content; }
+.deck-shell .dv-line.expanded .g, .deck-shell .dv-line.expanded .c { color: var(--ink-3); }
+.deck-shell .dv-actions {
+  width: 50px; flex: none;
+  display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px;
+  padding: 0 5px 0 4px;
+}
+.deck-shell .dv-linebtn {
+  width: 19px; height: 19px; padding: 0; border: 1px solid var(--line);
+  border-radius: var(--radius-sm); background: var(--panel); color: var(--ink-3);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  opacity: 0; transition: opacity .1s, color .1s, border-color .1s, background .1s;
+}
+.deck-shell .dv-line:hover .dv-linebtn, .deck-shell .dv-linebtn:focus-visible { opacity: 1; }
+.deck-shell .dv-linebtn:hover {
+  background: var(--accent); border-color: var(--accent-line); color: var(--accent-ink);
+}
+.deck-shell .dv-linebtn.danger:hover {
+  background: color-mix(in oklab, var(--del) 18%, transparent);
+  border-color: color-mix(in oklab, var(--del) 55%, transparent);
+  color: var(--del);
+}
+.deck-shell .dv-linebtn > span { width: 12px; height: 12px; }
+.deck-shell .rv-newta {
+  width: 100%; resize: vertical; min-height: 64px;
+  background: var(--bg-sunken); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  color: var(--ink); font: inherit; font-size: 13px; line-height: 1.5; padding: 8px 10px; outline: none;
+}
+.deck-shell .rv-newta:focus { border-color: var(--accent-line); }
+
+/* folder rows + "viewed" checkbox in the file list */
+.deck-shell .rv-folder {
+  display: flex; align-items: center; gap: 6px; padding: 5px 12px;
+  font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); cursor: pointer;
+}
+.deck-shell .rv-folder:hover { color: var(--ink-2); }
+.deck-shell .rv-folder .i { width: 12px; height: 12px; flex: none; }
+.deck-shell .rv-folder .i-lucide-folder { width: 13px; height: 13px; flex: none; color: var(--folder); }
+.deck-shell .rv-viewed { flex: none; width: 13px; height: 13px; margin: 0; cursor: pointer; accent-color: var(--accent); }
+.deck-shell .rv-file.viewed, .deck-shell .git-change.viewed { opacity: .5; }
+.deck-shell .rv-viewed-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-3); cursor: pointer; }
+
+/* context chips in the composer / message */
+.deck-shell .composer-ctx { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; }
+.deck-shell .composer-ctx .chip .x { display: inline-flex; cursor: pointer; opacity: .55; margin-left: 2px; }
+.deck-shell .composer-ctx .chip .x:hover { opacity: 1; }
+.deck-shell .bubble-ctx { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; }

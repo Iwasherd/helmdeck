@@ -1,0 +1,263 @@
+/* Helmdeck redesign — overlay surfaces: menus, command palette, panels,
+   dialogs, editor tabs, source-control. Uses tokens from ds.css. */
+
+.deck-shell { --folder: oklch(0.80 0.085 80); }
+:root[data-theme="light"] .deck-shell { --folder: oklch(0.66 0.10 75); }
+
+/* bare layer: provides tokens for overlays without painting a background */
+.deck-shell.bare { background: transparent; overflow: visible; height: 100%; }
+
+/* scrim behind modals / palette */
+.ov-scrim { position: absolute; inset: 0; background: color-mix(in oklab, #05070a 52%, transparent); border: 0; padding: 0; cursor: default; }
+:root[data-theme="light"] .deck-shell .ov-scrim { background: color-mix(in oklab, #243042 28%, transparent); }
+.ov-center { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; }
+
+/* ── generic dropdown menu ──────────────────────────── */
+.menu {
+  background: var(--panel); border: 1px solid var(--line-strong);
+  border-radius: var(--radius); box-shadow: var(--shadow); padding: 6px; min-width: 224px;
+}
+.menu-item {
+  display: flex; align-items: center; gap: 11px; height: 34px; padding: 0 10px;
+  border-radius: var(--radius-sm); font-size: 13px; color: var(--ink-2); cursor: pointer;
+  transition: background .12s, color .12s;
+  border: 0; background: transparent; font: inherit; text-align: left;
+}
+.menu-item:hover { background: var(--panel-2); color: var(--ink); }
+.menu-item .i { color: var(--ink-3); }
+.menu-item:hover .i { color: var(--ink-2); }
+.menu-item.active { background: var(--accent-soft); color: var(--ink); }
+.menu-item.active .i { color: var(--accent); }
+.menu-item .meta { margin-left: auto; color: var(--ink-3); font-size: 11.5px; }
+.menu-item.danger { color: var(--del); }
+.menu-item.danger .i { color: var(--del); }
+.menu-item.danger:hover { background: var(--del-bg); color: var(--del); }
+.menu-sep { height: 1px; background: var(--line); margin: 6px 6px; }
+.menu-label {
+  font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase;
+  color: var(--ink-3); padding: 9px 10px 5px;
+}
+
+/* ── command palette ────────────────────────────────── */
+.palette {
+  width: 600px; background: var(--panel); border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg); box-shadow: 0 28px 90px rgba(0,0,0,.55);
+  overflow: hidden; margin-top: 70px;
+}
+.palette-input {
+  display: flex; align-items: center; gap: 11px; padding: 15px 17px;
+  border-bottom: 1px solid var(--line); font-size: 15px; color: var(--ink-3);
+}
+.palette-input .i { color: var(--ink-3); width: 18px; height: 18px; }
+.palette-list { padding: 6px; max-height: 460px; overflow-x: hidden; }
+.palette-item {
+  display: flex; align-items: center; gap: 12px; padding: 9px 11px;
+  border-radius: var(--radius-sm); cursor: pointer; transition: background .1s;
+  width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left;
+}
+.palette-item:hover { background: var(--panel-2); }
+.palette-item.active { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.palette-item .pi-ico {
+  width: 27px; height: 27px; border-radius: var(--radius-sm); flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--panel-2); color: var(--ink-2);
+}
+.palette-item.active .pi-ico { background: var(--accent-soft); color: var(--accent); }
+.palette-item .pi-title { font-size: 13.5px; font-weight: 550; color: var(--ink); }
+.palette-item .pi-sub { font-size: 12px; color: var(--ink-3); margin-top: 1px; }
+.palette-item .pi-cmd { font-family: var(--mono); font-size: 13px; color: var(--ink); }
+.palette-item .pi-tag { margin-left: auto; }
+.palette-foot {
+  display: flex; align-items: center; gap: 16px; padding: 10px 16px;
+  border-top: 1px solid var(--line); font-size: 11.5px; color: var(--ink-3);
+}
+.palette-foot .hint { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ── MCP servers / generic side panel popover ───────── */
+.panel-pop {
+  width: 380px; background: var(--panel); border: 1px solid var(--line-strong);
+  border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+}
+.panel-pop-h { display: flex; align-items: center; gap: 9px; padding: 13px 14px 11px; }
+.panel-pop-h .title { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.tag-pill {
+  font-size: 10px; font-weight: 700; letter-spacing: .07em; padding: 2px 6px;
+  border-radius: 4px; background: var(--panel-2); color: var(--ink-3); border: 1px solid var(--line);
+}
+.mcp-row { display: flex; align-items: center; gap: 11px; padding: 11px 14px; border-top: 1px solid var(--line); }
+.mcp-name { font-size: 13px; font-weight: 550; color: var(--ink); }
+.mcp-sub { font-size: 11.5px; color: var(--accent); display: inline-flex; align-items: center; gap: 6px; margin-top: 1px; }
+.mcp-sub .statusdot { width: 6px; height: 6px; }
+.btn-xs { height: 24px; padding: 0 9px; font-size: 11.5px; }
+
+/* ── modal / attach dialog ──────────────────────────── */
+.modal {
+  background: var(--panel); border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg); box-shadow: 0 32px 100px rgba(0,0,0,.6);
+  width: 560px; overflow: hidden; margin-top: 90px;
+}
+.modal-h { display: flex; align-items: center; gap: 11px; padding: 17px 20px 6px; }
+.modal-title { font-size: 15.5px; font-weight: 650; letter-spacing: -0.01em; }
+.modal-body { padding: 8px 20px 6px; }
+.modal-foot { display: flex; align-items: center; gap: 10px; padding: 15px 20px; }
+
+.path-crumb { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 12.5px; padding: 6px 0 14px; }
+.path-crumb .seg { color: var(--ink-2); padding: 2px 6px; border-radius: 4px; cursor: pointer; border: 0; background: transparent; font: inherit; }
+.path-crumb .seg:hover { background: var(--panel-2); color: var(--ink); }
+.path-crumb .seg.cur { color: var(--accent); font-weight: 550; }
+.path-crumb .sep { color: var(--ink-3); }
+
+.filelist { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.filerow { display: flex; align-items: center; gap: 11px; width: 100%; padding: 9px 13px; border: 0; background: transparent; font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; transition: background .1s; text-align: left; }
+.filerow + .filerow { border-top: 1px solid var(--line); }
+.filerow:hover { background: var(--panel-2); color: var(--ink); }
+.filerow .i { color: var(--folder); }
+.filerow.sel { background: var(--accent-soft); color: var(--ink); }
+
+.check { display: inline-flex; align-items: center; gap: 9px; border: 0; background: transparent; font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.check .box { width: 17px; height: 17px; border-radius: 4px; border: 1.5px solid var(--line-strong); flex: none; display: flex; align-items: center; justify-content: center; }
+.check.on .box { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.check.on .box .i { stroke-width: 2.6; width: 12px; height: 12px; }
+
+/* ── editor with tabs ───────────────────────────────── */
+.editor { display: flex; flex-direction: column; height: 100%; background: var(--bg); min-width: 0; }
+.editor-crumb {
+  height: 40px; display: flex; align-items: center; gap: 7px; padding: 0 14px;
+  border-bottom: 1px solid var(--line); flex: none; min-width: 0;
+}
+.editor-crumb .pathtext { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+.editor-crumb .pathtext b { color: var(--ink); font-weight: 600; }
+.tabbar { display: flex; align-items: stretch; height: 38px; flex: none; background: var(--bg-sunken); border-bottom: 1px solid var(--line); overflow: hidden; }
+.tab {
+  display: flex; align-items: center; gap: 8px; padding: 0 11px; font-size: 12.5px;
+  color: var(--ink-3); border-right: 1px solid var(--line); cursor: pointer; flex: none; max-width: 190px;
+  position: relative;
+}
+.tab .i { width: 13px; height: 13px; opacity: .8; color: oklch(0.74 0.10 230); }
+.tab .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab .x { width: 17px; height: 17px; border-radius: 4px; display: flex; align-items: center; justify-content: center; opacity: .55; }
+.tab .x:hover { background: var(--panel-2); opacity: 1; }
+.tab.active { background: var(--bg); color: var(--ink); }
+.tab.active::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--accent); }
+.code { flex: 1; overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.72; padding: 10px 0; min-height: 0; }
+.code .ln { display: flex; }
+.code .ln:hover { background: var(--panel-2); }
+.code .lno { width: 50px; text-align: right; padding-right: 18px; color: var(--ink-3); opacity: .5; user-select: none; flex: none; }
+.code .lc { white-space: pre; color: var(--ink-2); padding-right: 16px; }
+
+/* ── source control (Changes) panel ─────────────────── */
+.git-tabs { display: flex; gap: 4px; padding: 8px 8px 4px; }
+.git-tab { flex: 1; height: 30px; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 12.5px; font-weight: 550; color: var(--ink-3); border-radius: var(--radius-sm); cursor: pointer; }
+.git-tab:hover { background: var(--panel-2); color: var(--ink-2); }
+.git-tab.active { background: var(--panel-2); color: var(--ink); }
+.git-actions { display: flex; gap: 6px; padding: 6px 8px 8px; flex-wrap: wrap; }
+.git-act { height: 28px; padding: 0 9px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); background: transparent; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; transition: background .12s, color .12s; }
+.git-act:hover { background: var(--panel-2); color: var(--ink); }
+.git-act .i { width: 14px; height: 14px; color: var(--ink-3); }
+.git-allrow { padding: 8px 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.git-empty { padding: 44px 16px; text-align: center; color: var(--ink-3); font-size: 13px; }
+.commit-box { margin: 10px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-sunken); }
+.commit-box .ph { padding: 11px 12px; min-height: 62px; color: var(--ink-3); font-size: 13px; }
+.commit-btn { margin: 0 8px 10px; }
+.git-change { display: flex; align-items: center; gap: 9px; padding: 8px 12px; font-family: var(--mono); font-size: 12px; color: var(--ink-2); cursor: pointer; }
+.git-change:hover { background: var(--panel-2); }
+.git-change .st { width: 15px; text-align: center; font-weight: 700; flex: none; }
+.git-change .st.m { color: var(--warn); }
+.git-change .st.a { color: var(--add); }
+.git-change .st.d { color: var(--del); }
+
+/* session dividers (history) */
+.sess-div { display: flex; align-items: center; gap: 14px; color: var(--ink-3); font-size: 11.5px; letter-spacing: .04em; padding: 6px 0; }
+.sess-div::before, .sess-div::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+/* generic rail (used by work-mode shells; direction-scoped rails override) */
+.deck-shell > div > .rail,
+.deck-shell .rail {
+  background: var(--bg-sunken); border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0;
+}
+.deck-shell .rail .iconbtn { width: 36px; height: 36px; border-radius: var(--radius); }
+.deck-shell .rail .iconbtn.active { background: var(--accent-soft); color: var(--accent); }
+.deck-shell .rail .spacer { flex: 1; }
+
+/* ── form fields (MCP add, etc.) ─────────────────────── */
+.field { margin-bottom: 14px; }
+.field > .lbl { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
+.field .hintsub { font-size: 11.5px; color: var(--ink-3); margin-top: 5px; }
+.input {
+  display: flex; align-items: center; width: 100%; min-height: 36px; padding: 7px 12px;
+  background: var(--bg-sunken); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  color: var(--ink); font-size: 13.5px; white-space: nowrap; overflow: hidden;
+}
+.input.mono { font-family: var(--mono); font-size: 12.5px; }
+.input .ph { color: var(--ink-3); }
+.segment { display: inline-flex; background: var(--bg-sunken); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 2px; gap: 2px; }
+.segment .opt { height: 28px; padding: 0 14px; display: inline-flex; align-items: center; font-size: 12.5px; color: var(--ink-2); border-radius: 4px; cursor: pointer; border: 0; background: transparent; font: inherit; }
+.segment .opt.active { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.segment.sm .opt { height: 24px; padding: 0 11px; font-size: 12px; }
+
+/* dialog search row */
+.dlg-search {
+  display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 12px;
+  background: var(--bg-sunken); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  color: var(--ink-3); font-size: 13.5px; margin-bottom: 12px;
+}
+.dlg-search .i { color: var(--ink-3); }
+
+/* ── MCP: add server ─────────────────────────────────── */
+.mcp-add { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+  padding: 11px; border: none; border-top: 1px solid var(--line); background: transparent;
+  color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.mcp-add:hover { background: var(--accent-soft); }
+.mcp-add .i { stroke-width: 2; }
+.mcp-form { padding: 14px; border-top: 1px solid var(--line); background: var(--bg-sunken); }
+.mcp-form-h { font-size: 13px; font-weight: 650; margin-bottom: 13px; display: flex; align-items: center; gap: 8px; }
+
+/* ── git: grouped staging ───────────────────────────── */
+.git-group { display: flex; align-items: center; gap: 8px; padding: 12px 10px 5px; }
+.git-group .lbl { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
+.git-group .cnt { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+.git-group .ga { margin-left: auto; display: flex; gap: 2px; }
+.git-group .ga .iconbtn { width: 22px; height: 22px; }
+
+.git-change {
+  display: flex; align-items: center; gap: 9px; padding: 6px 10px 6px 12px;
+  font-family: var(--mono); font-size: 12px; color: var(--ink-2); cursor: pointer;
+  border-left: 2px solid transparent; transition: background .1s;
+}
+.git-change:hover { background: var(--panel-2); }
+.git-change.selected { background: var(--accent-soft); border-left-color: var(--accent); color: var(--ink); }
+.git-change .stagebox {
+  width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--line-strong);
+  flex: none; display: flex; align-items: center; justify-content: center; color: transparent;
+}
+.git-change.staged .stagebox { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.git-change.staged .stagebox .i { stroke-width: 2.6; width: 11px; height: 11px; }
+.git-change .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-change .st { width: 14px; text-align: center; font-weight: 700; flex: none; }
+.git-change.unstaged { color: var(--ink-3); }
+.git-change .st.m { color: var(--warn); }
+.git-change .st.a { color: var(--add); }
+.git-change .st.d { color: var(--del); }
+.git-change .stact {
+  width: 22px; height: 22px; border-radius: 4px; flex: none; opacity: 0;
+  display: flex; align-items: center; justify-content: center; color: var(--ink-2);
+}
+.git-change:hover .stact { opacity: 1; }
+.git-change .stact:hover { background: var(--panel-3); color: var(--ink); }
+
+/* ── diff view (review) ─────────────────────────────── */
+.dv-head { display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 18px; border-bottom: 1px solid var(--line); flex: none; }
+.dv-head .fname { font-family: var(--mono); font-size: 13px; color: var(--ink); }
+.dv-head .fname .dir { color: var(--ink-3); }
+.dv { flex: 1; overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.78; min-height: 0; }
+.dv-hunk { display: flex; align-items: center; gap: 12px; padding: 6px 16px; background: var(--panel-2);
+  color: var(--ink-3); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 11.5px; }
+.dv-hunk .at { color: oklch(0.72 0.13 290); }
+.dv-line { display: flex; }
+.dv-line:hover { background: color-mix(in oklab, var(--panel-2) 55%, transparent); }
+.dv-line .g { width: 46px; flex: none; text-align: right; padding-right: 12px; color: var(--ink-3); opacity: .5; user-select: none; }
+.dv-line .s { width: 22px; flex: none; text-align: center; color: var(--ink-3); }
+.dv-line .c { white-space: pre; color: var(--ink-2); padding-right: 16px; }
+.dv-line.add { background: var(--add-bg); } .dv-line.add .s { color: var(--add); } .dv-line.add .c { color: var(--ink); }
+.dv-line.del { background: var(--del-bg); } .dv-line.del .s { color: var(--del); } .dv-line.del .c { color: var(--ink); }

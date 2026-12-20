@@ -1,0 +1,7 @@
+# Vendored minified libraries trigger generic-api-key false positives.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Vendored third-party bundles"
+paths = ['''^src/renderer/public/vendor/''']

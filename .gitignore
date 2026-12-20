@@ -1,0 +1,33 @@
+# Dependencies
+node_modules
+
+# Build output
+dist/
+out/
+.vite/
+
+# Logs
+logs/
+*.log
+
+# Editor / OS
+.DS_Store
+*.swp
+
+# Scratch / temp
+.probe.txt
+.css-block.txt
+
+# Local env
+.env
+.env.local
+
+# Local Deck / Claude state
+.deck/
+.deck-migration.json
+.claude/
+
+# Local artifacts
+output/
+.playwright-cli/
+test-results/

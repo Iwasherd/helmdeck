@@ -1,0 +1,115 @@
+/* Design tokens (helmdeck). Theme toggles via the data-theme attribute on <html>
+   (see lib/theme.js). Redesign palette: cool neutral base + oklch-green accent, sharp
+   radii, Hanken Grotesk UI + JetBrains Mono code. All colors live here; UnoCSS utilities
+   and the legacy styles.css read these variables. Mirrors the handoff design system
+   (src/renderer/design/ds.css, scoped to .deck-shell) so the whole app shares one palette
+   during the redesign. Legacy aliases at the bottom keep styles.css themed unchanged. */
+
+:root {
+  /* Radii / fonts / motion / layers — theme-independent. Sharp, techy radii (6/4/9). */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 6px;
+  --radius-lg: 9px;
+  --radius-xl: 12px;
+
+  --font-sans: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --ease: cubic-bezier(0.2, 0.6, 0.2, 1);
+
+  --z-base: 1;
+  --z-panel: 100;
+  --z-menu: 1000;
+  --z-modal: 2000;
+  --z-toast: 3000;
+}
+
+/* ── Dark theme (default) ─────────────────────────────────────────────────── */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #0b0d10;
+  --bg-sunken: #08090b;
+  --bg-elevated: #0f1216;
+  --surface: #14181d;
+  --surface-hover: #191e24;
+
+  --border: rgba(255, 255, 255, 0.065);
+  --border-strong: rgba(255, 255, 255, 0.11);
+
+  --text: #e9ebee;
+  --text-dim: #a3aab4;
+  --text-muted: #69727d;
+
+  --accent: oklch(0.74 0.115 165);
+  --accent-hover: oklch(0.80 0.12 165);
+  --accent-subtle: color-mix(in oklab, var(--accent) 15%, transparent);
+  --accent-strong: color-mix(in oklab, var(--accent) 38%, transparent);
+  --accent-contrast: #04130c;
+
+  --success: oklch(0.74 0.12 158);
+  --danger: oklch(0.68 0.13 22);
+  --warning: oklch(0.80 0.10 80);
+  --info: oklch(0.74 0.10 230);
+
+  --focus: var(--accent);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 30px rgba(0, 0, 0, 0.28);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
+
+  /* legacy aliases (old styles.css) */
+  --bg-panel: var(--bg-elevated);
+  --bg-card: var(--surface);
+  --bg-hover: var(--surface-hover);
+  --accent-dim: color-mix(in oklab, var(--accent) 28%, var(--bg)); /* solid accent: hover/selected/user-bubble */
+  --green: var(--success);
+  --red: var(--danger);
+}
+
+/* ── Light theme ──────────────────────────────────────────────────────────── */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #f5f6f8;
+  --bg-sunken: #eaecef;
+  --bg-elevated: #ffffff;
+  --surface: #f1f3f5;
+  --surface-hover: #e9ecef;
+
+  --border: rgba(12, 16, 22, 0.085);
+  --border-strong: rgba(12, 16, 22, 0.14);
+
+  --text: #161a20;
+  --text-dim: #545c67;
+  --text-muted: #878f9a;
+
+  --accent: oklch(0.60 0.12 163);
+  --accent-hover: oklch(0.54 0.12 163);
+  --accent-subtle: color-mix(in oklab, var(--accent) 12%, transparent);
+  --accent-strong: color-mix(in oklab, var(--accent) 32%, transparent);
+  --accent-contrast: #ffffff;
+
+  --success: oklch(0.56 0.13 158);
+  --danger: oklch(0.56 0.16 22);
+  --warning: oklch(0.56 0.12 80);
+  --info: oklch(0.55 0.10 250);
+
+  --focus: var(--accent);
+
+  --shadow-sm: 0 1px 2px rgba(20, 26, 34, 0.10);
+  --shadow-md: 0 10px 30px rgba(20, 26, 34, 0.08);
+  --shadow-lg: 0 16px 40px rgba(20, 26, 34, 0.16);
+
+  /* legacy aliases (old styles.css) */
+  --bg-panel: var(--bg-elevated);
+  --bg-card: var(--surface);
+  --bg-hover: var(--surface-hover);
+  --accent-dim: color-mix(in oklab, var(--accent) 18%, var(--bg)); /* light medium accent */
+  --green: var(--success);
+  --red: var(--danger);
+}

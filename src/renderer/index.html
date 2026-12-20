@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' data: blob:; frame-src 'self' data: blob:; object-src 'self' data: blob:; worker-src 'self' blob:" />
+  <title>Helmdeck</title>
+  <link id="hljs-dark" rel="stylesheet" href="/vendor/atom-one-dark.min.css" />
+  <link id="hljs-light" rel="stylesheet" href="/vendor/atom-one-light.min.css" disabled />
+  <link rel="stylesheet" href="/vendor/xterm.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Single-root: the whole shell is rendered by App.svelte (mounted from app.js). -->
+  <div id="app"></div>
+
+  <!-- UMD libraries BEFORE the Monaco loader, otherwise they register as anonymous
+       AMD modules inside Monaco's loader and break it ("one anonymous define"). -->
+  <script src="/vendor/highlight.min.js"></script>
+  <script src="/vendor/marked.umd.js"></script>
+  <script src="/vendor/mermaid.min.js"></script>
+  <script src="/vendor/cytoscape.min.js"></script>
+  <script src="/vendor/xterm.js"></script>
+  <script src="/vendor/addon-fit.js"></script>
+  <!-- Monaco is loaded lazily via ESM (monaco-editor) from app.js — AMD loader removed -->
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1061 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#101318" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Helmdeck Remote" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" />
+  <title>Helmdeck Remote</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg:#0b0f14;
+      --surface:#111720;
+      --surface-2:#171f2a;
+      --line:#27313e;
+      --line-strong:#354252;
+      --ink:#eef3f8;
+      --muted:#95a1b1;
+      --accent:#55d38d;
+      --bad:#ff7474;
+      --shadow:0 18px 40px rgba(0,0,0,.32);
+    }
+    * { box-sizing:border-box; min-width:0; }
+    html, body { width:100%; height:100%; overflow:hidden; }
+    body {
+      margin:0;
+      width:100vw;
+      height:100dvh;
+      overflow:hidden;
+      background:var(--bg);
+      color:var(--ink);
+      font:14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    button, textarea, input, select { font:inherit; }
+    button {
+      border:1px solid var(--line);
+      border-radius:8px;
+      background:var(--surface-2);
+      color:var(--ink);
+      min-height:40px;
+      padding:8px 10px;
+      font-weight:650;
+    }
+    button.primary { background:var(--accent); color:#06120b; border-color:transparent; }
+    button.danger { color:var(--bad); }
+    button:disabled { opacity:.5; }
+    textarea, input, select {
+      width:100%;
+      border:1px solid var(--line);
+      border-radius:8px;
+      background:#080c11;
+      color:var(--ink);
+      font-size:16px;
+      padding:10px 11px;
+      outline:none;
+    }
+    textarea:focus, input:focus, select:focus { border-color:var(--accent); }
+    textarea {
+      resize:none;
+      min-height:88px;
+      font-family:ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size:13px;
+    }
+    .hidden { display:none !important; }
+    .topbar {
+      height:52px;
+      padding:calc(7px + env(safe-area-inset-top)) 12px 8px;
+      display:flex;
+      align-items:center;
+      gap:10px;
+      background:#0d1118;
+      border-bottom:1px solid var(--line);
+    }
+    h1 { margin:0; font-size:15px; line-height:1; font-weight:750; }
+    #installBtn { display:none; min-height:32px; padding:5px 8px; font-size:12px; }
+    .status { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; }
+    .dot { display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:999px; background:var(--bad); }
+    .dot.ok { background:var(--accent); }
+    main { height:calc(100dvh - 52px); overflow:hidden; }
+    .pair-screen {
+      margin:12px;
+      padding:14px;
+      display:grid;
+      gap:10px;
+      background:var(--surface);
+      border:1px solid var(--line);
+      border-radius:10px;
+      box-shadow:var(--shadow);
+    }
+    .pair-title { font-size:17px; font-weight:750; }
+    .muted { color:var(--muted); font-size:12px; }
+    .workspace {
+      height:100%;
+      display:grid;
+      grid-template-rows:auto minmax(0, 1fr);
+      overflow:hidden;
+      background:var(--bg);
+    }
+    .workspace-bar {
+      padding:8px;
+      display:grid;
+      gap:8px;
+      background:#0d1118;
+      border-bottom:1px solid var(--line);
+    }
+    .workspace-row { display:grid; grid-template-columns:minmax(0, 1fr) 48px 96px; gap:8px; align-items:center; }
+    #projects { height:42px; }
+    #newAgentBtn { height:42px; min-height:42px; padding:0; font-size:20px; }
+    #disconnectBtn { min-width:96px; height:42px; }
+    .tabs {
+      display:grid;
+      grid-template-columns:repeat(3, minmax(0, 1fr));
+      gap:6px;
+    }
+    .tabs button {
+      height:38px;
+      min-height:38px;
+      padding:0 8px;
+      background:#121923;
+      color:var(--muted);
+    }
+    .tabs button.active {
+      color:var(--ink);
+      border-color:var(--accent);
+      background:#172130;
+    }
+    .view {
+      min-height:0;
+      height:100%;
+      overflow:hidden;
+      padding:8px;
+    }
+    .view-panel { min-height:0; overflow:hidden; }
+    #viewChat {
+      position:relative;
+      height:100%;
+      display:grid;
+      grid-template-rows:auto minmax(0, 1fr) minmax(62px, max-content);
+      gap:8px;
+    }
+    #olderBtn {
+      justify-self:center;
+      min-height:34px;
+      height:34px;
+      padding:0 12px;
+      font-size:12px;
+      color:var(--muted);
+      background:#111820;
+    }
+    .chat {
+      min-height:0;
+      display:grid;
+      align-content:start;
+      gap:8px;
+      overflow-y:auto;
+      overflow-x:hidden;
+      overscroll-behavior:contain;
+      padding:0 0 8px;
+      scrollbar-width:thin;
+    }
+    .msg {
+      max-width:100%;
+      padding:10px 11px;
+      border:1px solid var(--line);
+      border-radius:8px;
+      background:#0e131b;
+      white-space:pre-wrap;
+      overflow-wrap:anywhere;
+      word-break:break-word;
+    }
+    .msg.user { background:#1a2330; border-color:#2d3a49; }
+    .msg.agent { background:#0e131b; }
+    .msg.info { color:var(--muted); font-size:12px; background:#0c1118; }
+    .msg.tool {
+      padding:0;
+      overflow:hidden;
+      background:#101822;
+      color:var(--muted);
+    }
+    .msg.tool summary {
+      min-height:38px;
+      display:flex;
+      align-items:center;
+      padding:8px 10px;
+      cursor:pointer;
+      color:var(--ink);
+      font-weight:700;
+      list-style:none;
+    }
+    .msg.tool summary::-webkit-details-marker { display:none; }
+    .msg.tool summary::after { content:"show"; margin-left:auto; color:var(--muted); font-size:12px; font-weight:600; }
+    .msg.tool[open] summary::after { content:"hide"; }
+    .msg.tool pre {
+      margin:0;
+      max-height:210px;
+      padding:0 10px 10px;
+      overflow-y:auto;
+      overflow-x:hidden;
+      white-space:pre-wrap;
+      overflow-wrap:anywhere;
+      font:11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color:var(--muted);
+    }
+    .scroll-down {
+      position:absolute;
+      right:12px;
+      bottom:calc(78px + env(safe-area-inset-bottom));
+      z-index:20;
+      width:42px;
+      height:42px;
+      min-height:42px;
+      padding:0;
+      border-radius:999px;
+      background:var(--surface-2);
+      box-shadow:var(--shadow);
+    }
+    .composer-wrap {
+      display:grid;
+      gap:8px;
+      min-height:62px;
+      padding:8px 0 env(safe-area-inset-bottom);
+      background:var(--bg);
+      border-top:1px solid var(--line);
+    }
+    .composer {
+      width:100%;
+      display:grid;
+      grid-template-columns:42px minmax(0, 1fr) 66px;
+      gap:8px;
+      align-items:end;
+    }
+    .composer textarea {
+      height:44px;
+      min-height:44px;
+      max-height:112px;
+      font-size:16px;
+      line-height:1.25;
+      font-family:system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .composer button { height:44px; min-height:44px; padding:0 8px; }
+    #photoInput { display:none; }
+    .attach-strip { display:flex; flex-wrap:wrap; gap:8px; overflow:visible; }
+    .attach-chip {
+      flex:none;
+      display:flex;
+      align-items:center;
+      gap:6px;
+      max-width:180px;
+      min-height:34px;
+      padding:5px 8px;
+      border:1px solid var(--line);
+      border-radius:8px;
+      background:#101822;
+      color:var(--muted);
+      font-size:12px;
+    }
+    .attach-chip img { width:28px; height:28px; border-radius:6px; object-fit:cover; }
+    .row {
+      display:grid;
+      grid-template-columns:repeat(2, minmax(0, 1fr));
+      gap:8px;
+      align-items:center;
+    }
+    #viewFiles, #viewTerm {
+      height:100%;
+      display:grid;
+      align-content:start;
+      gap:8px;
+      overflow-y:auto;
+    }
+    #termOut, #fileContent { min-height:220px; }
+    .sheet {
+      position:fixed;
+      inset:0;
+      z-index:50;
+      display:grid;
+      align-items:end;
+      background:rgba(0,0,0,.48);
+    }
+    .sheet-panel {
+      display:grid;
+      gap:10px;
+      padding:14px 14px calc(14px + env(safe-area-inset-bottom));
+      background:var(--surface);
+      border:1px solid var(--line);
+      border-bottom:0;
+      border-radius:14px 14px 0 0;
+      box-shadow:var(--shadow);
+    }
+    .sheet-title { font-size:17px; font-weight:750; }
+    .sheet textarea { min-height:120px; font-family:system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Helmdeck Remote</h1>
+    <button id="installBtn">Install</button>
+    <div class="status"><span id="dot" class="dot"></span><span id="status">ready</span></div>
+  </header>
+  <main>
+    <section id="pairCard" class="pair-screen">
+      <div class="pair-title">Pair phone</div>
+      <div class="muted">Paste the pairing payload from Helmdeck Settings. It creates a trusted device on this desktop.</div>
+      <textarea id="pairPayload" placeholder='{"type":"deck-remote-pair",...}'></textarea>
+      <input id="deviceName" placeholder="Device name" />
+      <button id="pairBtn" class="primary">Pair and connect</button>
+    </section>
+
+    <section id="appCard" class="workspace hidden">
+      <div class="workspace-bar">
+        <div class="workspace-row">
+          <select id="projects"></select>
+          <button id="newAgentBtn" title="New virtual agent">+</button>
+          <button id="disconnectBtn" class="danger">Disconnect</button>
+        </div>
+        <div class="tabs">
+          <button id="tabChat" class="active">Chat</button>
+          <button id="tabFiles">Files</button>
+          <button id="tabTerm">Terminal</button>
+        </div>
+      </div>
+
+      <div class="view">
+        <div id="viewChat" class="view-panel">
+            <button id="olderBtn" class="hidden">Load older</button>
+            <div id="chat" class="chat"></div>
+            <button id="scrollDownBtn" class="scroll-down hidden" title="Scroll to latest">↓</button>
+            <div class="composer-wrap">
+              <div id="attachStrip" class="attach-strip hidden"></div>
+              <div class="composer">
+                <button id="attachPhotoBtn" title="Attach photo">+</button>
+                <textarea id="message" placeholder="Message Helmdeck..." rows="1"></textarea>
+                <button id="sendBtn" class="primary">Send</button>
+              </div>
+              <input id="photoInput" type="file" accept="image/*" multiple />
+            </div>
+          </div>
+
+        <div id="viewFiles" class="view-panel hidden">
+          <input id="filePath" placeholder="Path inside selected project, e.g. README.md" />
+          <div class="row">
+            <button id="readFileBtn">Read</button>
+            <button id="writeFileBtn" class="primary">Write</button>
+          </div>
+          <textarea id="fileContent" placeholder="File content"></textarea>
+        </div>
+
+        <div id="viewTerm" class="view-panel hidden">
+          <div class="row">
+            <button id="termOpenBtn">Open terminal</button>
+            <button id="termDetachBtn">Detach</button>
+          </div>
+          <textarea id="termOut" readonly placeholder="Terminal output"></textarea>
+          <input id="termInput" placeholder="Command input, Enter sends" />
+        </div>
+      </div>
+    </section>
+
+    <section id="newAgentSheet" class="sheet hidden">
+      <div class="sheet-panel">
+        <div class="sheet-title">New virtual agent</div>
+        <div class="muted">Creates a sandbox folder and starts a separate agent chat for testing a theory.</div>
+        <input id="newAgentTitle" placeholder="Theory name" />
+        <textarea id="newAgentTheory" placeholder="What should this agent test?"></textarea>
+        <div class="row">
+          <button id="newAgentCancel">Cancel</button>
+          <button id="newAgentCreate" class="primary">Create</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="crypto.js"></script>
+  <script type="module">
+    import { createConnectionWatchdog } from './connection-watchdog.js';
+    const $ = (id) => document.getElementById(id);
+    const state = {
+      ws: null,
+      relaySessionId: null,
+      creds: null,
+      connected: false,
+      reconnectTimer: null,
+      projects: [],
+      activeProjectId: null,
+      chatNextCursor: null,
+      attachments: [],
+      outbox: [],
+      sendingOutbox: false,
+      authResetMessage: null,
+      rpc: new Map(),
+      rpcSeq: 0,
+    };
+    let installPrompt = null;
+    const { randomId, encryptJson, decryptJson } = window.DeckRemoteCrypto;
+    const connectionWatchdog = createConnectionWatchdog({
+      isReady: () => state.connected && socketOpen(),
+      probe: () => rpc('remote.ping'),
+      reconnect: () => {
+        if (state.creds) connect(state.creds);
+        else state.ws?.close();
+      },
+    });
+    const CREDS_KEY = 'deck.remote.creds';
+    const OUTBOX_KEY = 'deck.remote.outbox';
+    const MAX_ATTACHMENTS = 2;
+    const MAX_IMAGE_BASE64 = 120000;
+    const MAX_MESSAGE_BASE64 = 130000;
+    const DB_NAME = 'deck-remote';
+    const DB_STORE = 'kv';
+    const basePath = location.pathname.endsWith('/') ? location.pathname : location.pathname.replace(/[^/]*$/, '');
+    if ('serviceWorker' in navigator) {
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (refreshing) return;
+        refreshing = true;
+        location.reload();
+      });
+      navigator.serviceWorker.register(`${basePath}sw.js`).then((registration) => registration.update()).catch(() => {});
+    }
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      installPrompt = event;
+      $('installBtn').style.display = 'inline-flex';
+    });
+    $('installBtn').onclick = async () => {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      await installPrompt.userChoice.catch(() => {});
+      installPrompt = null;
+      $('installBtn').style.display = 'none';
+    };
+    $('deviceName').value = navigator.userAgent.includes('iPhone') ? 'iPhone' : navigator.userAgent.includes('Android') ? 'Android phone' : 'Phone';
+
+    function setStatus(text, ok = false) { $('status').textContent = text; $('dot').classList.toggle('ok', ok); }
+    function showPaired(on) { $('pairCard').classList.toggle('hidden', on); $('appCard').classList.toggle('hidden', !on); }
+    function openDb() {
+      return new Promise((resolve, reject) => {
+        if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB unavailable'));
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function idbGet(key) {
+      const db = await openDb();
+      return new Promise((resolve, reject) => {
+        const req = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      }).finally(() => db.close());
+    }
+    async function idbSet(key, value) {
+      const db = await openDb();
+      return new Promise((resolve, reject) => {
+        const req = db.transaction(DB_STORE, 'readwrite').objectStore(DB_STORE).put(value, key);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      }).finally(() => db.close());
+    }
+    async function idbDelete(key) {
+      const db = await openDb();
+      return new Promise((resolve, reject) => {
+        const req = db.transaction(DB_STORE, 'readwrite').objectStore(DB_STORE).delete(key);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      }).finally(() => db.close());
+    }
+    async function loadCreds() {
+      const saved = localStorage.getItem(CREDS_KEY);
+      if (saved) {
+        try {
+          const creds = JSON.parse(saved);
+          idbSet(CREDS_KEY, creds).catch(() => {});
+          return creds;
+        } catch {}
+      }
+      try {
+        const creds = await idbGet(CREDS_KEY);
+        if (creds) localStorage.setItem(CREDS_KEY, JSON.stringify(creds));
+        return creds;
+      } catch {
+        return null;
+      }
+    }
+    async function saveCreds(creds) {
+      localStorage.setItem(CREDS_KEY, JSON.stringify(creds));
+      await idbSet(CREDS_KEY, creds).catch(() => {});
+    }
+    async function clearCreds() {
+      localStorage.removeItem(CREDS_KEY);
+      localStorage.removeItem(OUTBOX_KEY);
+      state.outbox = [];
+      await idbDelete(CREDS_KEY).catch(() => {});
+      await idbDelete(OUTBOX_KEY).catch(() => {});
+    }
+    async function loadOutbox() {
+      const saved = localStorage.getItem(OUTBOX_KEY);
+      if (saved) {
+        try { state.outbox = JSON.parse(saved) || []; } catch { state.outbox = []; }
+      } else {
+        state.outbox = await idbGet(OUTBOX_KEY).catch(() => []) || [];
+      }
+      if (state.outbox.length) idbSet(OUTBOX_KEY, state.outbox).catch(() => {});
+    }
+    async function saveOutbox() {
+      localStorage.setItem(OUTBOX_KEY, JSON.stringify(state.outbox));
+      await idbSet(OUTBOX_KEY, state.outbox).catch(() => {});
+    }
+    function wsUrlFromRelay(url) {
+      const u = new URL(url || location.href);
+      u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+      const base = u.pathname.replace(/\/+$/, '');
+      u.pathname = `${base}/ws`;
+      u.search = '';
+      return u.toString();
+    }
+    function socketOpen() {
+      return state.ws?.readyState === WebSocket.OPEN;
+    }
+    function sendRaw(msg) {
+      if (!socketOpen()) throw new Error('Phone is offline. Message queued.');
+      state.ws.send(JSON.stringify(msg));
+    }
+    async function sendEncrypted(type, payload) {
+      const ws = state.ws;
+      const creds = state.creds;
+      const context = `device:${creds.deviceId}`;
+      const cipher = await encryptJson(creds.deviceSecret, context, payload);
+      if (state.ws !== ws || state.creds !== creds) throw new Error('Connection changed. Message queued.');
+      sendRaw({ type, desktopId: creds.desktopId, deviceId: creds.deviceId, cipher });
+    }
+    async function rpc(method, params = {}) {
+      if (!state.connected || !socketOpen()) throw new Error('Phone is offline. Message queued.');
+      const id = `r${++state.rpcSeq}`;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { if (state.rpc.delete(id)) reject(new Error('RPC timeout')); }, 30000);
+        state.rpc.set(id, { resolve, reject, timer });
+        sendEncrypted('phone:rpc', { id, method, params }).catch((error) => {
+          if (state.rpc.delete(id)) { clearTimeout(timer); reject(error); }
+        });
+      });
+    }
+    function rejectPendingRpc(reason) {
+      for (const { reject, timer } of state.rpc.values()) { clearTimeout(timer); reject(new Error(reason)); }
+      state.rpc.clear();
+    }
+    async function resetPairing(message = 'Pair phone again') {
+      connectionWatchdog.stop();
+      state.creds = null;
+      state.connected = false;
+      state.authResetMessage = message;
+      if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = null;
+      rejectPendingRpc(message);
+      showPaired(false);
+      setStatus(message);
+      const ws = state.ws;
+      state.ws = null;
+      if (ws?.readyState === WebSocket.OPEN || ws?.readyState === WebSocket.CONNECTING) {
+        try { ws.close(); } catch {}
+      }
+      await clearCreds();
+    }
+    async function handleMessage(event, pair = null, ws = state.ws) {
+      if (state.ws !== ws) return;
+      const msg = JSON.parse(event.data);
+      if (msg.type === 'relay:phone-ready') {
+        state.relaySessionId = msg.sessionId;
+        if (pair) {
+          const cipher = await encryptJson(pair.pairingSecret, `pair:${pair.pairingId}`, {
+            pairingSecret: pair.pairingSecret,
+            name: $('deviceName').value || 'Phone',
+            platform: navigator.platform || 'web',
+            publicKey: `web-${randomId()}`,
+            userAgent: navigator.userAgent,
+          });
+          if (state.ws !== ws) return;
+          sendRaw({ type:'phone:pair', desktopId: pair.desktopId, pairingId: pair.pairingId, cipher });
+        } else if (state.creds?.deviceId) {
+          await sendEncrypted('phone:connect', { userAgent:navigator.userAgent });
+        }
+        return;
+      }
+        if (msg.type === 'desktop:error') {
+          const message = msg.message || 'Desktop rejected this phone';
+          if (msg.code === 'unknown-device' || msg.code === 'auth-failed') {
+            await resetPairing(message);
+          } else {
+            setStatus(message);
+          }
+          return;
+        }
+        if (msg.type === 'desktop:pair-ok') {
+          const payload = pair || JSON.parse($('pairPayload').value);
+          const ack = await decryptJson(payload.pairingSecret, `pair:${payload.pairingId}`, msg.cipher);
+          if (state.ws !== ws) return;
+          state.creds = { relayUrl: payload.relayUrl || location.href, desktopId: payload.desktopId, deviceId: ack.deviceId, deviceSecret: ack.deviceSecret };
+          await saveCreds(state.creds);
+          if (state.ws !== ws) return;
+          connectionWatchdog.touch();
+          state.connected = true;
+          showPaired(true); setStatus('connected', true); await loadProjects(); processOutbox();
+          return;
+        }
+        if (msg.type === 'desktop:connected') {
+          await decryptJson(state.creds.deviceSecret, `device:${state.creds.deviceId}`, msg.cipher);
+          if (state.ws !== ws) return;
+          connectionWatchdog.touch();
+          state.connected = true;
+          showPaired(true); setStatus('connected', true); await loadProjects(); processOutbox();
+          return;
+        }
+        if (msg.type === 'desktop:rpc-result') {
+          const payload = await decryptJson(state.creds.deviceSecret, `device:${state.creds.deviceId}`, msg.cipher);
+          if (state.ws !== ws) return;
+          connectionWatchdog.touch();
+          state.connected = true;
+          const p = state.rpc.get(payload.id);
+          if (p) { state.rpc.delete(payload.id); clearTimeout(p.timer); payload.error ? p.reject(new Error(payload.error)) : p.resolve(payload.result); }
+          return;
+        }
+        if (msg.type === 'desktop:event') {
+          const payload = await decryptJson(state.creds.deviceSecret, `device:${state.creds.deviceId}`, msg.cipher);
+          if (state.ws !== ws) return;
+          connectionWatchdog.touch();
+          if (payload.event === 'session:event' && payload.projectId === state.activeProjectId) {
+            if (payload.data?.type === 'stream_event') setStatus('thinking', true);
+            if (payload.data?.type === 'result') setStatus('connected', true);
+            appendEvent(payload.data);
+          }
+          if (payload.event === 'term:data' && payload.projectId === state.activeProjectId) $('termOut').value += payload.data;
+        }
+    }
+    function scheduleReconnect() {
+      if (!state.creds || state.reconnectTimer || navigator.onLine === false) return;
+      state.reconnectTimer = setTimeout(() => {
+        state.reconnectTimer = null;
+        connect(state.creds);
+      }, 1500);
+    }
+    function connect(creds = state.creds) {
+      connectionWatchdog.stop();
+      clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = null;
+      state.connected = false;
+      rejectPendingRpc('Connection changed. Message queued.');
+      state.creds = creds;
+      state.authResetMessage = null;
+      setStatus('connecting');
+      if (state.ws) { try { state.ws.close(); } catch {} }
+      const ws = new WebSocket(wsUrlFromRelay(creds.relayUrl));
+      state.ws = ws;
+      connectionWatchdog.start();
+      ws.onopen = () => { if (state.ws === ws) sendRaw({ type:'phone:hello', desktopId: creds.desktopId }); };
+      ws.onclose = () => {
+        if (state.ws !== ws) return;
+        connectionWatchdog.stop();
+        state.ws = null;
+        state.connected = false;
+        rejectPendingRpc('Connection closed. Message queued.');
+        setStatus(state.creds ? 'reconnecting' : state.authResetMessage || 'ready');
+        showPaired(!!state.creds);
+        scheduleReconnect();
+      };
+      ws.onerror = () => { if (state.ws === ws) setStatus('reconnecting'); };
+      ws.onmessage = (event) => handleMessage(event, null, ws).catch((err) => { if (state.ws === ws) setStatus(err?.message || 'connection error'); });
+    }
+    async function pair() {
+      const pair = JSON.parse($('pairPayload').value);
+      const relayUrl = pair.relayUrl || location.href;
+      setStatus('pairing');
+      connectionWatchdog.stop();
+      clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = null;
+      state.connected = false;
+      rejectPendingRpc('Connection changed. Message queued.');
+      state.ws?.close();
+      const ws = new WebSocket(wsUrlFromRelay(relayUrl));
+      state.ws = ws;
+      connectionWatchdog.start();
+      ws.onopen = () => { if (state.ws === ws) sendRaw({ type:'phone:hello', desktopId: pair.desktopId }); };
+      ws.onmessage = (event) => handleMessage(event, pair, ws).catch((err) => { if (state.ws === ws) setStatus(err?.message || 'pairing error'); });
+      ws.onclose = () => {
+        if (state.ws !== ws) return;
+        connectionWatchdog.stop();
+        state.ws = null;
+        state.connected = false;
+        rejectPendingRpc('Connection closed. Message queued.');
+        showPaired(!!state.creds);
+        setStatus(state.creds ? 'reconnecting' : 'ready');
+        scheduleReconnect();
+      };
+      ws.onerror = () => { if (state.ws === ws) setStatus('connection error'); };
+    }
+    function wakeConnection() {
+      if (!state.creds || document.visibilityState === 'hidden' || navigator.onLine === false) return;
+      if (!state.ws || state.ws.readyState === WebSocket.CLOSED || state.ws.readyState === WebSocket.CLOSING) connect(state.creds);
+      else connectionWatchdog.wake();
+    }
+    document.addEventListener('visibilitychange', wakeConnection);
+    window.addEventListener('pageshow', wakeConnection);
+    window.addEventListener('online', wakeConnection);
+    function renderProjects() {
+      $('projects').innerHTML = state.projects.map((p) => `<option value="${p.id}">${p.name}</option>`).join('');
+      if (!state.activeProjectId && state.projects[0]) state.activeProjectId = state.projects[0].id;
+      $('projects').value = state.activeProjectId || '';
+    }
+    async function loadProjects() {
+      state.projects = await rpc('projects.list');
+      renderProjects();
+      if (state.activeProjectId) await loadSnapshot();
+    }
+    function recordRole(record) {
+      if (record?.role) return record.role;
+      if (record?.cls === 'user') return 'user';
+      if (record?.cls === 'assistant') return 'agent';
+      return 'info';
+    }
+    function textFromValue(value) {
+      if (value == null) return '';
+      if (typeof value === 'string') return value;
+      if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+      if (Array.isArray(value)) return value.map(textFromValue).filter(Boolean).join('\n');
+      if (typeof value === 'object') {
+        for (const key of ['text', 'content', 'message', 'delta', 'input_text', 'output_text']) {
+          if (value[key] != null) return textFromValue(value[key]);
+        }
+        if (value.type === 'text_delta' && value.text != null) return textFromValue(value.text);
+        try { return JSON.stringify(value, null, 2); } catch { return String(value); }
+      }
+      return String(value);
+    }
+    function recordText(record) {
+      if (!record || typeof record !== 'object') return String(record ?? '');
+      if (record.kind === 'bubble') return textFromValue(record.text);
+      if (record.kind === 'prompt') return [`Prompt: ${record.label || ''}`, textFromValue(record.fullText)].filter(Boolean).join('\n');
+      if (record.kind === 'tool') {
+        return [
+          `Tool ${record.name || record.toolId || ''}: ${record.status || 'pending'}`,
+          record.input ? `Input: ${JSON.stringify(record.input, null, 2)}` : '',
+          record.resultText ? `Result: ${textFromValue(record.resultText)}` : '',
+        ].filter(Boolean).join('\n');
+      }
+      for (const key of ['text', 'content', 'message', 'delta']) {
+        if (record[key] != null) return textFromValue(record[key]);
+      }
+      return JSON.stringify(record, null, 2);
+    }
+    function isToolRecord(record) {
+      if (!record || typeof record !== 'object') return false;
+      const type = String(record.type || record.kind || '').toLowerCase();
+      return type.includes('tool') || Boolean(record.toolId || record.tool_id || record.name && (record.input || record.result || record.resultText));
+    }
+    function toolTitle(record) {
+      const name = record.name || record.toolId || record.tool_id || record.type || 'Tool call';
+      const status = record.status || record.state || '';
+      return [name, status].filter(Boolean).join(' · ');
+    }
+    function technicalTitle(text) {
+      const value = String(text || '').trim();
+      if (!value) return null;
+      if (/^<!doctype html/i.test(value) || /^<html[\s>]/i.test(value)) return 'HTML output';
+      if (/^<\?xml/i.test(value) || /^<[a-z][\s\S]{200,}/i.test(value)) return 'Markup output';
+      if (/^\{\s*"type"\s*:\s*"tool_use"/i.test(value)) {
+        try {
+          const parsed = JSON.parse(value);
+          return parsed.name ? `Tool call · ${parsed.name}` : 'Tool call';
+        } catch {
+          return 'Tool call';
+        }
+      }
+      if (/^\{\s*"type"\s*:\s*"tool_result"/i.test(value)) return 'Tool result';
+      if (value.length > 1800 && /(\n\s*["{[\]}]|<[^>]+>|function\s+\w+|const\s+\w+|=>)/.test(value)) return 'Long technical output';
+      return null;
+    }
+    function technicalElement(title, text) {
+      const details = document.createElement('details');
+      details.className = 'msg tool';
+      const summary = document.createElement('summary');
+      summary.textContent = title;
+      const pre = document.createElement('pre');
+      pre.textContent = String(text || '');
+      details.append(summary, pre);
+      return details;
+    }
+    function updateOlderButton() {
+      $('olderBtn').classList.toggle('hidden', !state.chatNextCursor);
+    }
+    function renderAttachments() {
+      const strip = $('attachStrip');
+      strip.innerHTML = '';
+      strip.classList.toggle('hidden', state.attachments.length === 0);
+      for (const item of state.attachments) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'attach-chip';
+        chip.innerHTML = `<img alt="" src="data:${item.mediaType};base64,${item.data}"><span>${item.name}</span>`;
+        chip.onclick = () => {
+          state.attachments = state.attachments.filter((att) => att.id !== item.id);
+          renderAttachments();
+        };
+        strip.appendChild(chip);
+      }
+    }
+    function readFileDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(reader.error || new Error('Could not read photo'));
+        reader.readAsDataURL(file);
+      });
+    }
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Could not decode photo'));
+        img.src = src;
+      });
+    }
+    async function compressPhoto(file) {
+      const src = await readFileDataUrl(file);
+      const img = await loadImage(src);
+      let maxSide = 1280;
+      let quality = 0.72;
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+        const width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+        const height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const data = dataUrl.split(',')[1] || '';
+        if (data.length <= MAX_IMAGE_BASE64) {
+          return { id: randomId(), name: file.name || 'photo.jpg', mediaType: 'image/jpeg', data };
+        }
+        if (quality > 0.45) quality -= 0.1;
+        else maxSide = Math.floor(maxSide * 0.78);
+      }
+      throw new Error('Photo is too large after compression');
+    }
+    async function addPhotos(files) {
+      setStatus('compressing', true);
+      try {
+        for (const file of [...files].slice(0, MAX_ATTACHMENTS - state.attachments.length)) {
+          const item = await compressPhoto(file);
+          state.attachments.push(item);
+        }
+        renderAttachments();
+        setStatus(state.connected ? 'connected' : 'reconnecting', state.connected);
+      } catch (err) {
+        setStatus(err?.message || 'Photo attach failed');
+      }
+    }
+    function messagePayloadSize(message) {
+      return (message.attachments || []).reduce((sum, item) => sum + String(item.data || '').length, 0);
+    }
+    async function enqueueMessage(message) {
+      state.outbox.push(message);
+      await saveOutbox();
+      processOutbox();
+    }
+    async function processOutbox() {
+      if (state.sendingOutbox || !state.connected || !state.outbox.length) return;
+      state.sendingOutbox = true;
+      try {
+        while (state.connected && state.outbox.length) {
+          const msg = state.outbox[0];
+          setStatus('sending', true);
+          await rpc('chat.send', { projectId: msg.projectId, text: msg.text, attachments: msg.attachments || [] });
+          state.outbox.shift();
+          await saveOutbox();
+        }
+        setStatus('thinking', true);
+      } catch {
+        setStatus('queued');
+      } finally {
+        state.sendingOutbox = false;
+      }
+    }
+    function renderChat(records = []) {
+      $('chat').innerHTML = '';
+      for (const rec of records) appendRecord(rec);
+      scrollChatToBottom();
+      updateOlderButton();
+    }
+    function prependChat(records = []) {
+      const previousHeight = $('chat').scrollHeight;
+      for (const rec of [...records].reverse()) {
+        $('chat').prepend(recordElement(rec));
+      }
+      $('chat').scrollTop += $('chat').scrollHeight - previousHeight;
+      updateOlderButton();
+      updateScrollButton();
+    }
+    function recordElement(record) {
+      if (isToolRecord(record)) {
+        return technicalElement(toolTitle(record), recordText(record));
+      }
+      const text = recordText(record);
+      const title = technicalTitle(text);
+      if (title) return technicalElement(title, text);
+      return messageElement(recordRole(record), text);
+    }
+    function messageElement(role, text) {
+      const div = document.createElement('div');
+      div.className = `msg ${role === 'user' ? 'user' : role === 'assistant' || role === 'agent' ? 'agent' : 'info'}`;
+      div.textContent = String(text || '');
+      return div;
+    }
+    function scrollChatToBottom() {
+      $('chat').scrollTop = $('chat').scrollHeight;
+      updateScrollButton();
+    }
+    function updateScrollButton() {
+      const chat = $('chat');
+      const hidden = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
+      $('scrollDownBtn').classList.toggle('hidden', hidden);
+    }
+    function appendRecord(record) {
+      $('chat').appendChild(recordElement(record));
+      scrollChatToBottom();
+    }
+    function appendMessage(role, text) {
+      const div = messageElement(role, text);
+      $('chat').appendChild(div);
+      scrollChatToBottom();
+    }
+    function appendEvent(event) {
+      if (event?.type === 'deck:remote-user' && event.originDeviceId && event.originDeviceId === state.creds?.deviceId) return;
+      if (isToolRecord(event)) {
+        appendRecord(event);
+        return;
+      }
+      const text = textFromValue(event?.text ?? event?.delta ?? event?.message ?? event?.content ?? '');
+      const title = technicalTitle(text);
+      if (title) $('chat').appendChild(technicalElement(title, text));
+      else if (text) appendMessage(event.role || event.type || 'agent', text);
+      scrollChatToBottom();
+    }
+    async function loadSnapshot() {
+      $('projects').disabled = true;
+      setStatus('loading', true);
+      try {
+        const snap = await rpc('project.snapshot', { projectId: state.activeProjectId });
+        state.chatNextCursor = snap.chatNextCursor || null;
+        renderChat(snap.chatRecords || []);
+        setStatus('connected', true);
+      } catch (err) {
+        renderChat([{ role: 'info', text: err?.message || 'Could not load chat.' }]);
+        setStatus(socketOpen() ? 'connected' : 'reconnecting', socketOpen());
+      } finally {
+        $('projects').disabled = false;
+      }
+    }
+    function showTab(name) {
+      for (const key of ['Chat','Files','Term']) {
+        $(`tab${key}`).classList.toggle('active', key === name);
+        $(`view${key}`).classList.toggle('hidden', key !== name);
+      }
+    }
+    function openNewAgentSheet() {
+      $('newAgentTitle').value = '';
+      $('newAgentTheory').value = '';
+      $('newAgentSheet').classList.remove('hidden');
+      setTimeout(() => $('newAgentTitle').focus(), 0);
+    }
+    function closeNewAgentSheet() {
+      $('newAgentSheet').classList.add('hidden');
+    }
+    async function createVirtualAgent() {
+      const title = $('newAgentTitle').value.trim();
+      const theory = $('newAgentTheory').value.trim();
+      if (!title && !theory) return;
+      $('newAgentCreate').disabled = true;
+      setStatus('creating', true);
+      try {
+        const created = await rpc('virtual.create', { title, theory });
+        const project = created.project;
+        state.projects = [...state.projects.filter((p) => p.id !== project.id), project];
+        state.activeProjectId = project.id;
+        renderProjects();
+        closeNewAgentSheet();
+        showTab('Chat');
+        renderChat([{ role: 'info', text: `Created sandbox:\n${created.dir}` }]);
+        setStatus('thinking', true);
+      } catch (err) {
+        setStatus(err?.message || 'Could not create agent');
+      } finally {
+        $('newAgentCreate').disabled = false;
+      }
+    }
+    $('pairBtn').onclick = pair;
+    $('disconnectBtn').onclick = () => resetPairing('ready');
+    $('newAgentBtn').onclick = openNewAgentSheet;
+    $('newAgentCancel').onclick = closeNewAgentSheet;
+    $('newAgentSheet').onclick = (e) => { if (e.target === $('newAgentSheet')) closeNewAgentSheet(); };
+    $('newAgentCreate').onclick = createVirtualAgent;
+    $('projects').onchange = async (e) => {
+      state.activeProjectId = e.target.value;
+      state.chatNextCursor = null;
+      renderChat([{ role: 'info', text: 'Loading chat...' }]);
+      await loadSnapshot();
+    };
+    $('olderBtn').onclick = async () => {
+      if (!state.chatNextCursor) return;
+      $('olderBtn').disabled = true;
+      try {
+        const batch = await rpc('project.chatBatch', { projectId: state.activeProjectId, cursor: state.chatNextCursor });
+        state.chatNextCursor = batch.nextCursor || null;
+        prependChat(batch.records || []);
+      } finally {
+        $('olderBtn').disabled = false;
+      }
+    };
+    $('chat').onscroll = updateScrollButton;
+    $('scrollDownBtn').onclick = scrollChatToBottom;
+    $('sendBtn').onclick = async () => {
+      const text = $('message').value.trim();
+      const attachments = state.attachments.slice();
+      if (!text && !attachments.length) return;
+      const message = { id: randomId(), projectId: state.activeProjectId, text, attachments, createdAt: Date.now() };
+      if (messagePayloadSize(message) > MAX_MESSAGE_BASE64) {
+        setStatus('Attach fewer photos');
+        return;
+      }
+      $('message').value = '';
+      state.attachments = [];
+      renderAttachments();
+      appendMessage('user', [text, attachments.length ? `📎 ${attachments.length} photo${attachments.length === 1 ? '' : 's'}` : ''].filter(Boolean).join('\n'));
+      await enqueueMessage(message);
+    };
+    $('attachPhotoBtn').onclick = () => $('photoInput').click();
+    $('photoInput').onchange = async (e) => {
+      await addPhotos(e.target.files || []);
+      e.target.value = '';
+    };
+    $('readFileBtn').onclick = async () => { $('fileContent').value = await rpc('fs.readFile', { projectId: state.activeProjectId, path: $('filePath').value }); };
+    $('writeFileBtn').onclick = async () => { await rpc('fs.writeFile', { projectId: state.activeProjectId, path: $('filePath').value, content: $('fileContent').value }); };
+    $('termOpenBtn').onclick = async () => { await rpc('term.open', { projectId: state.activeProjectId, cols: 80, rows: 24 }); };
+    $('termDetachBtn').onclick = async () => { await rpc('term.detach', { projectId: state.activeProjectId }); };
+    $('termInput').onkeydown = async (e) => { if (e.key === 'Enter') { e.preventDefault(); await rpc('term.input', { projectId: state.activeProjectId, data: `${$('termInput').value}\r` }); $('termInput').value = ''; } };
+    $('tabChat').onclick = () => showTab('Chat');
+    $('tabFiles').onclick = () => showTab('Files');
+    $('tabTerm').onclick = () => showTab('Term');
+    async function boot() {
+      state.creds = await loadCreds();
+      await loadOutbox();
+      showPaired(!!state.creds);
+      if (state.creds) connect(state.creds);
+      else setStatus('ready');
+    }
+    boot();
+  </script>
+</body>
+</html>
