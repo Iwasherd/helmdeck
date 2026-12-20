@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { resolveUserData } from './user-data.js';
+import { lockHeld, resolveUserData } from './user-data.js';
 
 describe('resolveUserData', () => {
   let appData;
@@ -27,7 +27,7 @@ describe('resolveUserData', () => {
   it('keeps using the legacy profile while an old instance holds its lock', () => {
     const { legacy, userData } = setup();
     mkdirSync(legacy);
-    symlinkSync('host-123', join(legacy, 'SingletonLock'));
+    symlinkSync(`host-${process.pid}`, join(legacy, 'SingletonLock'));
     expect(resolveUserData({ appData, userData, env: {} })).toEqual({ path: legacy, migrated: false });
     expect(existsSync(userData)).toBe(false);
   });
@@ -36,5 +36,13 @@ describe('resolveUserData', () => {
     const { userData } = setup();
     expect(resolveUserData({ appData, userData, env: {} })).toEqual({ path: userData, migrated: false });
     expect(resolveUserData({ appData, userData, env: { HELMDECK_USER_DATA: '/tmp/x' } })).toEqual({ path: '/tmp/x', migrated: false });
+  });
+
+  it('ignores a lock left behind by a process that is gone', () => {
+    const { legacy } = setup();
+    mkdirSync(legacy);
+    symlinkSync('host-4242', join(legacy, 'SingletonLock'));
+    expect(lockHeld(legacy, () => false)).toBe(false);
+    expect(lockHeld(legacy, (pid) => pid === 4242)).toBe(true);
   });
 });
