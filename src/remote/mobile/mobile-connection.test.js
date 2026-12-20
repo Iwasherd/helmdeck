@@ -15,13 +15,13 @@ class PhoneSocket {
   static CLOSING = 2;
   static CLOSED = 3;
   static all = [];
-  constructor() { this.readyState = 0; this.sent = []; PhoneSocket.all.push(this); }
+  constructor() { this.readyState = 0; this.sent = []; this.seq = 0; PhoneSocket.all.push(this); }
   open() { this.readyState = 1; this.onopen?.(); }
   send(raw) {
     const msg = JSON.parse(raw);
     this.sent.push(msg);
     if (msg.type === 'phone:rpc' && msg.cipher.method === 'projects.list') {
-      queueMicrotask(() => this.receive({ type: 'desktop:rpc-result', cipher: { id: msg.cipher.id, result: [] } }));
+      queueMicrotask(() => this.receive({ type: 'desktop:rpc-result', cipher: { id: msg.cipher.id, result: [], seq: ++this.seq } }));
     }
   }
   receive(msg) { return this.onmessage?.({ data: JSON.stringify(msg) }); }
@@ -69,7 +69,10 @@ function page() {
 
 async function authenticate(ws) {
   ws.open();
-  await ws.receive({ type: 'desktop:connected', cipher: { ok: true } });
+  await ws.receive({ type: 'relay:phone-ready', sessionId: 'relay-1' });
+  const hello = ws.sent.find((msg) => msg.type === 'phone:connect');
+  expect(hello.cipher).toMatchObject({ v: 2 });
+  await ws.receive({ type: 'desktop:connected', cipher: { ok: true, v: 2, phoneNonce: hello.cipher.nonce, nonce: 'desktop-nonce' } });
   await vi.advanceTimersByTimeAsync(0);
 }
 

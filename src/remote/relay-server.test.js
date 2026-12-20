@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { RemoteRelayClient } from '../main/remote-relay-client.js';
-import { decryptJson, encryptJson } from '../shared/remote-crypto.js';
+import { decryptJson, encryptJson, sessionContext } from '../shared/remote-crypto.js';
 import {
   createRemoteRelayServer,
   DEFAULT_MAX_PAYLOAD_BYTES,
@@ -65,17 +65,20 @@ describe('remote relay resilience', () => {
         reply = nextMessage(phone);
         phone.send(JSON.stringify({
           type: 'phone:connect', deviceId: 'trusted-phone',
-          cipher: encryptJson('trusted-secret', 'device:trusted-phone', { userAgent: 'test' }),
+          cipher: encryptJson('trusted-secret', 'device:trusted-phone', { userAgent: 'test', v: 2, nonce: 'phone-nonce-0123456789' }),
         }));
-        expect((await reply).type).toBe('desktop:connected');
+        const connected = await reply;
+        expect(connected.type).toBe('desktop:connected');
+        const { nonce } = decryptJson('trusted-secret', 'device:trusted-phone', connected.cipher);
+        const context = sessionContext('trusted-phone', 'phone-nonce-0123456789', nonce);
         reply = nextMessage(phone);
         phone.send(JSON.stringify({
           type: 'phone:rpc', deviceId: 'trusted-phone',
-          cipher: encryptJson('trusted-secret', 'device:trusted-phone', { id: 'ping-1', method: 'remote.ping' }),
+          cipher: encryptJson('trusted-secret', context, { id: 'ping-1', method: 'remote.ping', seq: 1 }),
         }));
         const ack = await reply;
         expect(ack.type).toBe('desktop:rpc-result');
-        expect(decryptJson('trusted-secret', 'device:trusted-phone', ack.cipher)).toEqual({ id: 'ping-1', result: { ok: true }, error: null });
+        expect(decryptJson('trusted-secret', context, ack.cipher)).toEqual({ id: 'ping-1', result: { ok: true }, error: null, seq: 1 });
         phone.close();
       } finally {
         client.disconnect();

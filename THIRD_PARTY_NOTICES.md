@@ -10,6 +10,3 @@ its own license. Other dependencies install from npm and carry their licenses in
 | `marked.umd.js` | [marked](https://github.com/markedjs/marked) | MIT |
 | `highlight.min.js`, `atom-one-dark.min.css`, `atom-one-light.min.css` | [highlight.js](https://github.com/highlightjs/highlight.js) | BSD-3-Clause |
 | `xterm.js`, `xterm.css`, `addon-fit.js` | [xterm.js](https://github.com/xtermjs/xterm.js) | MIT |
-
-"Claude" is a trademark of Anthropic. "Codex" is a trademark of OpenAI. Helmdeck is an independent
-project and is not affiliated with or endorsed by either company.

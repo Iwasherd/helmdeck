@@ -7,8 +7,6 @@ day: git, worktrees, merge requests, CI, a terminal, a browser, a debugger, and 
 A companion mobile app ([helmdeck-mobile](https://github.com/Iwasherd/helmdeck-mobile)) connects
 through an end-to-end encrypted relay, so you can follow and steer your agents from a phone.
 
-> Helmdeck is an independent project. It is not affiliated with Anthropic or OpenAI.
-
 ## Features
 
 | Area | What you get |

@@ -391,6 +391,9 @@
       authResetMessage: null,
       rpc: new Map(),
       rpcSeq: 0,
+      // Protocol v2: one encrypted session per socket (see src/shared/remote-crypto.js).
+      phoneNonce: null,
+      session: null,
     };
     let installPrompt = null;
     const { randomId, encryptJson, decryptJson } = window.DeckRemoteCrypto;
@@ -524,13 +527,33 @@
       if (!socketOpen()) throw new Error('Phone is offline. Message queued.');
       state.ws.send(JSON.stringify(msg));
     }
+    // Accepts each desktop sequence number once (chunked frames may complete out of order).
+    function createReplayWindow(size = 1024) {
+      const seen = new Set();
+      let max = 0;
+      return (seq) => {
+        if (!Number.isSafeInteger(seq) || seq < 1 || seen.has(seq) || seq <= max - size) return false;
+        seen.add(seq);
+        if (seq > max) max = seq;
+        for (const old of seen) if (old <= max - size) seen.delete(old);
+        return true;
+      };
+    }
     async function sendEncrypted(type, payload) {
       const ws = state.ws;
       const creds = state.creds;
-      const context = `device:${creds.deviceId}`;
-      const cipher = await encryptJson(creds.deviceSecret, context, payload);
-      if (state.ws !== ws || state.creds !== creds) throw new Error('Connection changed. Message queued.');
+      const session = state.session;
+      if (type !== 'phone:connect' && !session) throw new Error('Phone is offline. Message queued.');
+      const context = type === 'phone:connect' ? `device:${creds.deviceId}` : session.context;
+      const body = type === 'phone:connect' ? payload : { ...payload, seq: ++session.outSeq };
+      const cipher = await encryptJson(creds.deviceSecret, context, body);
+      if (state.ws !== ws || state.creds !== creds || state.session !== session) throw new Error('Connection changed. Message queued.');
       sendRaw({ type, desktopId: creds.desktopId, deviceId: creds.deviceId, cipher });
+    }
+    async function openSession() {
+      state.session = null;
+      state.phoneNonce = randomId().replaceAll('-', '') + randomId().replaceAll('-', '');
+      await sendEncrypted('phone:connect', { userAgent: navigator.userAgent, v: 2, nonce: state.phoneNonce });
     }
     async function rpc(method, params = {}) {
       if (!state.connected || !socketOpen()) throw new Error('Phone is offline. Message queued.');
@@ -580,7 +603,7 @@
           if (state.ws !== ws) return;
           sendRaw({ type:'phone:pair', desktopId: pair.desktopId, pairingId: pair.pairingId, cipher });
         } else if (state.creds?.deviceId) {
-          await sendEncrypted('phone:connect', { userAgent:navigator.userAgent });
+          await openSession();
         }
         return;
       }
@@ -601,21 +624,29 @@
           await saveCreds(state.creds);
           if (state.ws !== ws) return;
           connectionWatchdog.touch();
-          state.connected = true;
-          showPaired(true); setStatus('connected', true); await loadProjects(); processOutbox();
+          await openSession();
           return;
         }
         if (msg.type === 'desktop:connected') {
-          await decryptJson(state.creds.deviceSecret, `device:${state.creds.deviceId}`, msg.cipher);
+          const ack = await decryptJson(state.creds.deviceSecret, `device:${state.creds.deviceId}`, msg.cipher);
           if (state.ws !== ws) return;
+          if (ack.v !== 2 || !state.phoneNonce || ack.phoneNonce !== state.phoneNonce || !ack.nonce) return; // stale or replayed
+          state.session = {
+            context: `session:${state.creds.deviceId}:${state.phoneNonce}:${ack.nonce}`,
+            outSeq: 0,
+            accept: createReplayWindow(),
+          };
+          state.phoneNonce = null;
           connectionWatchdog.touch();
           state.connected = true;
           showPaired(true); setStatus('connected', true); await loadProjects(); processOutbox();
           return;
         }
         if (msg.type === 'desktop:rpc-result') {
-          const payload = await decryptJson(state.creds.deviceSecret, `device:${state.creds.deviceId}`, msg.cipher);
-          if (state.ws !== ws) return;
+          const session = state.session;
+          if (!session) return;
+          const payload = await decryptJson(state.creds.deviceSecret, session.context, msg.cipher);
+          if (state.ws !== ws || state.session !== session || !session.accept(payload.seq)) return;
           connectionWatchdog.touch();
           state.connected = true;
           const p = state.rpc.get(payload.id);
@@ -623,8 +654,10 @@
           return;
         }
         if (msg.type === 'desktop:event') {
-          const payload = await decryptJson(state.creds.deviceSecret, `device:${state.creds.deviceId}`, msg.cipher);
-          if (state.ws !== ws) return;
+          const session = state.session;
+          if (!session) return;
+          const payload = await decryptJson(state.creds.deviceSecret, session.context, msg.cipher);
+          if (state.ws !== ws || state.session !== session || !session.accept(payload.seq)) return;
           connectionWatchdog.touch();
           if (payload.event === 'session:event' && payload.projectId === state.activeProjectId) {
             if (payload.data?.type === 'stream_event') setStatus('thinking', true);
@@ -653,6 +686,7 @@
       if (state.ws) { try { state.ws.close(); } catch {} }
       const ws = new WebSocket(wsUrlFromRelay(creds.relayUrl));
       state.ws = ws;
+      state.session = null;
       connectionWatchdog.start();
       ws.onopen = () => { if (state.ws === ws) sendRaw({ type:'phone:hello', desktopId: creds.desktopId }); };
       ws.onclose = () => {
@@ -680,6 +714,7 @@
       state.ws?.close();
       const ws = new WebSocket(wsUrlFromRelay(relayUrl));
       state.ws = ws;
+      state.session = null;
       connectionWatchdog.start();
       ws.onopen = () => { if (state.ws === ws) sendRaw({ type:'phone:hello', desktopId: pair.desktopId }); };
       ws.onmessage = (event) => handleMessage(event, pair, ws).catch((err) => { if (state.ws === ws) setStatus(err?.message || 'pairing error'); });

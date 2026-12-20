@@ -21,10 +21,10 @@ not in public issues.
 - Pairing uses a one-time secret from a QR code. Each device then has its own secret.
 - Every message between the desktop and the phone is encrypted with AES-256-GCM. The relay only
   forwards ciphertext and cannot read or change messages.
-
-Known limitations:
-
-- Messages carry no sequence number yet. Someone who controls the relay can replay an earlier
-  encrypted message from the same device. A protocol change with per-session counters is planned.
+- Each connection starts with fresh random nonces from both sides. Its messages are encrypted under
+  a key that depends on both nonces, so a message recorded in an earlier connection cannot be
+  decrypted in a later one.
+- Inside a connection every message carries a sequence number, and each number is accepted once.
+  A relay that replays a message cannot make the desktop run a command twice.
 - By default Helmdeck runs a relay on your local network. If you configure a public relay, put
   it behind HTTPS/WSS.

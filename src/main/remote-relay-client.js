@@ -1,5 +1,7 @@
 import { WebSocket } from 'ws';
-import { decryptJson, encryptJson, randomSecret } from '../shared/remote-crypto.js';
+import {
+  REMOTE_PROTOCOL_VERSION, createReplayWindow, decryptJson, deviceContext, encryptJson, isNonce, randomSecret, sessionContext,
+} from '../shared/remote-crypto.js';
 
 export const REMOTE_FRAME_LIMIT_BYTES = 8 * 1024 * 1024;
 const REMOTE_FRAME_ENVELOPE_BYTES = 16 * 1024;
@@ -319,12 +321,7 @@ export class RemoteRelayClient {
       publicKey: payload.publicKey,
       secret: deviceSecret,
     });
-    const connection = this.remoteManager.connectDevice(device.id, {
-      transport: 'relay',
-      userAgent: payload.userAgent,
-      relaySessionId: msg.relaySessionId,
-    });
-    this.relaySessions.set(msg.relaySessionId, { deviceId: device.id, sessionId: connection.sessionId });
+    // The phone opens its encrypted session with phone:connect right after pair-ok.
     this.sendTo(msg.relaySessionId, {
       type: 'desktop:pair-ok',
       deviceId: device.id,
@@ -340,9 +337,13 @@ export class RemoteRelayClient {
     }
     let payload;
     try {
-      payload = decryptJson(secret, `device:${msg.deviceId}`, msg.cipher);
+      payload = decryptJson(secret, deviceContext(msg.deviceId), msg.cipher);
     } catch {
       this.sendError(msg.relaySessionId, 'auth-failed', 'Phone credentials are invalid. Pair it again.');
+      return;
+    }
+    if (payload.v !== REMOTE_PROTOCOL_VERSION || !isNonce(payload.nonce)) {
+      this.sendError(msg.relaySessionId, 'update-required', 'Update the Helmdeck phone app to connect.');
       return;
     }
     const connection = this.remoteManager.connectDevice(msg.deviceId, {
@@ -350,17 +351,36 @@ export class RemoteRelayClient {
       userAgent: payload.userAgent,
       relaySessionId: msg.relaySessionId,
     });
-    this.relaySessions.set(msg.relaySessionId, { deviceId: msg.deviceId, sessionId: connection.sessionId });
+    const desktopNonce = randomSecret(16);
+    this.relaySessions.set(msg.relaySessionId, {
+      deviceId: msg.deviceId,
+      sessionId: connection.sessionId,
+      context: sessionContext(msg.deviceId, payload.nonce, desktopNonce),
+      inbound: createReplayWindow(),
+      outSeq: 0,
+    });
     this.sendTo(msg.relaySessionId, {
       type: 'desktop:connected',
       deviceId: msg.deviceId,
-      cipher: encryptJson(secret, `device:${msg.deviceId}`, { ok: true, sessionId: connection.sessionId }),
+      cipher: encryptJson(secret, deviceContext(msg.deviceId), {
+        ok: true, sessionId: connection.sessionId, v: REMOTE_PROTOCOL_VERSION, phoneNonce: payload.nonce, nonce: desktopNonce,
+      }),
     });
+  }
+
+  // Encrypts one message for an established relay session and numbers it.
+  sealFor(relay, secret, payload) {
+    relay.outSeq += 1;
+    return encryptJson(secret, relay.context, { ...payload, seq: relay.outSeq });
   }
 
   async handleRpc(msg) {
     const relay = this.relaySessions.get(msg.relaySessionId);
-    const deviceId = msg.deviceId || relay?.deviceId;
+    const deviceId = relay?.deviceId;
+    if (!relay?.context || (msg.deviceId && msg.deviceId !== deviceId)) {
+      this.sendError(msg.relaySessionId, 'not-connected', 'Reconnect the phone.');
+      return;
+    }
     const secret = this.remoteManager.deviceSecret(deviceId);
     if (!secret) {
       this.sendError(msg.relaySessionId, 'unknown-device', 'This phone is no longer trusted. Pair it again.');
@@ -368,9 +388,13 @@ export class RemoteRelayClient {
     }
     let request;
     try {
-      request = decryptJson(secret, `device:${deviceId}`, msg.cipher);
+      request = decryptJson(secret, relay.context, msg.cipher);
     } catch {
       this.sendError(msg.relaySessionId, 'auth-failed', 'Phone credentials are invalid. Pair it again.');
+      return;
+    }
+    if (!relay.inbound.accept(request.seq)) {
+      this.log?.(`[remote] dropped a replayed or unnumbered RPC from ${deviceId}`);
       return;
     }
     let result = null;
@@ -388,18 +412,18 @@ export class RemoteRelayClient {
     this.sendTo(msg.relaySessionId, {
       type: 'desktop:rpc-result',
       deviceId,
-      cipher: encryptJson(secret, `device:${deviceId}`, { id: request.id, result, error }),
+      cipher: this.sealFor(relay, secret, { id: request.id, result, error }),
     });
   }
 
   broadcastEvent(projectId, event, data, metadata = {}) {
     for (const [relaySessionId, value] of this.relaySessions) {
       const secret = this.remoteManager.deviceSecret(value.deviceId);
-      if (!secret) continue;
+      if (!secret || !value.context) continue;
       this.sendTo(relaySessionId, {
         type: 'desktop:event',
         deviceId: value.deviceId,
-        cipher: encryptJson(secret, `device:${value.deviceId}`, {
+        cipher: this.sealFor(value, secret, {
           projectId,
           event,
           data,
