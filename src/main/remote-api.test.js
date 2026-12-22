@@ -9,6 +9,7 @@ import {
   prepareRemoteAttachments,
   REMOTE_MAX_ATTACHMENTS_BYTES,
   REMOTE_MAX_FILE_BYTES,
+  REMOTE_MAX_HTML_BYTES,
   remoteCreateGitWorktree,
   remoteCreateProjectDirectory,
   remoteListDirectories,
@@ -19,6 +20,8 @@ import {
   remoteWorktreeOptions,
   remoteWorktreeProvisionPrompt,
 } from './remote-api.js';
+import { chunkRelayMessage } from './remote-relay-client.js';
+import { encryptJson, randomSecret } from '../shared/remote-crypto.js';
 
 describe('remote API helpers', () => {
   it('caps a message attachment batch at 15 MB', () => {
@@ -82,6 +85,30 @@ describe('remote API helpers', () => {
       writeFileSync(join(root, 'notes.md'), '# Notes');
       expect(remoteReadFile(root, 'report.HTML')).toEqual({ content: page, mediaType: 'text/html', size: Buffer.byteLength(page) });
       expect(remoteReadFile(root, 'notes.md')).toEqual({ content: '# Notes', size: 7 });
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it('sends large HTML reports that fit one encrypted transfer', () => {
+    const root = mkdtempSync(join(tmpdir(), 'deck-remote-large-html-'));
+    try {
+      writeFileSync(join(root, 'report.html'), Buffer.alloc(REMOTE_MAX_HTML_BYTES, 'a'));
+      const result = remoteReadFile(root, 'report.html');
+      expect(result.mediaType).toBe('text/html');
+      expect(result.content.length).toBe(REMOTE_MAX_HTML_BYTES);
+
+      // Every quote is escaped in JSON, so this page doubles in size on the wire.
+      writeFileSync(join(root, 'quotes.html'), Buffer.alloc(12 * 1024 * 1024, '"'));
+      expect(remoteReadFile(root, 'quotes.html')).toEqual({ tooLarge: true, size: 12 * 1024 * 1024 });
+      // The largest accepted JSON size must pass the transfer limit.
+      writeFileSync(join(root, 'edge.html'), Buffer.alloc(23 * 512 * 1024 - 1, '"'));
+      const edge = remoteReadFile(root, 'edge.html');
+      const cipher = encryptJson(randomSecret(32), 'session:test', { id: 'r1', result: edge, error: null, seq: 1 });
+      expect(() => chunkRelayMessage({ type: 'desktop:rpc-result', cipher }, { chunkType: 'desktop:chunk' })).not.toThrow();
+
+      writeFileSync(join(root, 'huge.html'), Buffer.alloc(REMOTE_MAX_HTML_BYTES + 1, 'a'));
+      expect(remoteReadFile(root, 'huge.html')).toEqual({ tooLarge: true, size: REMOTE_MAX_HTML_BYTES + 1 });
+      writeFileSync(join(root, 'large.txt'), Buffer.alloc(REMOTE_MAX_FILE_BYTES + 1, 'a'));
+      expect(remoteReadFile(root, 'large.txt')).toEqual({ tooLarge: true, size: REMOTE_MAX_FILE_BYTES + 1 });
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 

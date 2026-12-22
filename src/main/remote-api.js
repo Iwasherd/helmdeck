@@ -14,6 +14,10 @@ import { promisify } from 'node:util';
 const exec = promisify(execFile);
 
 export const REMOTE_MAX_FILE_BYTES = 8 * 1024 * 1024;
+// Self-contained HTML reports embed their images, so they get a larger limit.
+export const REMOTE_MAX_HTML_BYTES = 20 * 1024 * 1024;
+// JSON escaping can inflate a page. After encryption and base64 this still fits the 32 MB transfer limit.
+const REMOTE_MAX_HTML_JSON_BYTES = 23 * 1024 * 1024;
 export const REMOTE_MAX_ATTACHMENTS = 6;
 export const REMOTE_MAX_ATTACHMENTS_BYTES = 15 * 1024 * 1024;
 export const REMOTE_PROJECTS_ROOT = join(homedir(), 'Projects');
@@ -238,9 +242,10 @@ export function remoteReadFile(rootPath, relativePath) {
   }
   const stat = statSync(target);
   if (stat.isDirectory()) throw new Error('Path is a directory');
-  if (stat.size > REMOTE_MAX_FILE_BYTES) return { tooLarge: true, size: stat.size };
-  const data = readFileSync(target);
   const extension = extname(target).toLowerCase();
+  const isHtml = REMOTE_HTML_EXTENSIONS.has(extension);
+  if (stat.size > (isHtml ? REMOTE_MAX_HTML_BYTES : REMOTE_MAX_FILE_BYTES)) return { tooLarge: true, size: stat.size };
+  const data = readFileSync(target);
   const mediaType = REMOTE_PREVIEW_MEDIA_TYPES.get(extension);
   if (mediaType) {
     return {
@@ -251,8 +256,10 @@ export function remoteReadFile(rootPath, relativePath) {
   }
   if (data.includes(0)) return { binary: true, size: stat.size };
   // HTML stays text (older phone apps show the source); newer apps render it as a page.
-  if (REMOTE_HTML_EXTENSIONS.has(extension)) return { content: data.toString('utf8'), mediaType: 'text/html', size: stat.size };
-  return { content: data.toString('utf8'), size: stat.size };
+  const content = data.toString('utf8');
+  if (!isHtml) return { content, size: stat.size };
+  if (Buffer.byteLength(JSON.stringify(content)) > REMOTE_MAX_HTML_JSON_BYTES) return { tooLarge: true, size: stat.size };
+  return { content, mediaType: 'text/html', size: stat.size };
 }
 
 export function parseRemoteGitStatus(text) {
