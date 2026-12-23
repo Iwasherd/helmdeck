@@ -39,6 +39,7 @@ import {
   remoteListDirectories,
   remoteListDirectory,
   remoteReadFile,
+  remoteReadFileChunk,
   remoteWorktreeOptions,
   remoteWorktreeProvisionPrompt,
 } from './remote-api.js';
@@ -1923,7 +1924,11 @@ const remoteHandlers = {
   'fs.directories': async ({ path = '' }) => remoteListDirectories(path),
   'fs.read': async ({ projectId, path }) => {
     const project = projectById(projectId);
-    return remoteReadFile(project.dir, path);
+    return remoteReadFile(project.dir, path, project.excludes || []);
+  },
+  'fs.readChunk': async ({ projectId, path, offset }) => {
+    const project = projectById(projectId);
+    return remoteReadFileChunk(project.dir, path, offset, project.excludes || []);
   },
   'fs.writeFile': async ({ projectId, path, content }) => {
     const project = projectById(projectId);

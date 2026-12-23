@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,8 +9,8 @@ import {
   parseRemoteGitStatus,
   prepareRemoteAttachments,
   REMOTE_MAX_ATTACHMENTS_BYTES,
+  REMOTE_FILE_CHUNK_BYTES,
   REMOTE_MAX_FILE_BYTES,
-  REMOTE_MAX_HTML_BYTES,
   remoteCreateGitWorktree,
   remoteCreateProjectDirectory,
   remoteListDirectories,
@@ -17,6 +18,7 @@ import {
   remoteListDirectory,
   remotePathInProject,
   remoteReadFile,
+  remoteReadFileChunk,
   remoteWorktreeOptions,
   remoteWorktreeProvisionPrompt,
 } from './remote-api.js';
@@ -88,27 +90,68 @@ describe('remote API helpers', () => {
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
-  it('sends large HTML reports that fit one encrypted transfer', () => {
-    const root = mkdtempSync(join(tmpdir(), 'deck-remote-large-html-'));
+  it('sends a file of any size in parts that rebuild the exact bytes', () => {
+    const root = mkdtempSync(join(tmpdir(), 'deck-remote-chunks-'));
     try {
-      writeFileSync(join(root, 'report.html'), Buffer.alloc(REMOTE_MAX_HTML_BYTES, 'a'));
-      const result = remoteReadFile(root, 'report.html');
-      expect(result.mediaType).toBe('text/html');
-      expect(result.content.length).toBe(REMOTE_MAX_HTML_BYTES);
+      const video = randomBytes(REMOTE_FILE_CHUNK_BYTES * 2 + 123);
+      writeFileSync(join(root, 'clip.mp4'), video);
+      const parts = [];
+      let offset = 0;
+      let part;
+      do {
+        part = remoteReadFileChunk(root, 'clip.mp4', offset);
+        expect(part).toMatchObject({ path: 'clip.mp4', size: video.length });
+        const bytes = Buffer.from(part.data, 'base64');
+        parts.push(bytes);
+        offset += bytes.length;
+      } while (offset < part.size);
+      expect(parts).toHaveLength(3);
+      expect(Buffer.concat(parts).equals(video)).toBe(true);
 
-      // Every quote is escaped in JSON, so this page doubles in size on the wire.
-      writeFileSync(join(root, 'quotes.html'), Buffer.alloc(12 * 1024 * 1024, '"'));
-      expect(remoteReadFile(root, 'quotes.html')).toEqual({ tooLarge: true, size: 12 * 1024 * 1024 });
-      // The largest accepted JSON size must pass the transfer limit.
-      writeFileSync(join(root, 'edge.html'), Buffer.alloc(23 * 512 * 1024 - 1, '"'));
-      const edge = remoteReadFile(root, 'edge.html');
-      const cipher = encryptJson(randomSecret(32), 'session:test', { id: 'r1', result: edge, error: null, seq: 1 });
-      expect(() => chunkRelayMessage({ type: 'desktop:rpc-result', cipher }, { chunkType: 'desktop:chunk' })).not.toThrow();
+      // A part must fit one relay frame, or slow links lose their heartbeat.
+      const cipher = encryptJson(randomSecret(32), 'session:test', { id: 'r1', result: remoteReadFileChunk(root, 'clip.mp4', 0) });
+      expect(chunkRelayMessage({ type: 'desktop:rpc-result', cipher }, { chunkType: 'desktop:chunk' })).toHaveLength(1);
 
-      writeFileSync(join(root, 'huge.html'), Buffer.alloc(REMOTE_MAX_HTML_BYTES + 1, 'a'));
-      expect(remoteReadFile(root, 'huge.html')).toEqual({ tooLarge: true, size: REMOTE_MAX_HTML_BYTES + 1 });
-      writeFileSync(join(root, 'large.txt'), Buffer.alloc(REMOTE_MAX_FILE_BYTES + 1, 'a'));
-      expect(remoteReadFile(root, 'large.txt')).toEqual({ tooLarge: true, size: REMOTE_MAX_FILE_BYTES + 1 });
+      writeFileSync(join(root, 'empty.mp4'), '');
+      expect(remoteReadFileChunk(root, 'empty.mp4', 0)).toMatchObject({ size: 0, data: '' });
+      for (const bad of [-1, 1.5, video.length + 1, '0']) {
+        expect(() => remoteReadFileChunk(root, 'clip.mp4', bad)).toThrow('Invalid file offset');
+      }
+      mkdirSync(join(root, 'project'));
+      symlinkSync(join(root, 'clip.mp4'), join(root, 'project', 'escape.mp4'));
+      expect(() => remoteReadFileChunk(join(root, 'project'), 'escape.mp4', 0)).toThrow('Path escapes project root');
+      expect(() => remoteReadFileChunk(join(root, 'project'), '../clip.mp4', 0)).toThrow('Path escapes project root');
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it('finds a file that an agent linked without its folder', () => {
+    const root = mkdtempSync(join(tmpdir(), 'deck-remote-find-'));
+    try {
+      mkdirSync(join(root, 'output', 'results'), { recursive: true });
+      mkdirSync(join(root, 'node_modules', 'pkg'), { recursive: true });
+      mkdirSync(join(root, 'private'));
+      writeFileSync(join(root, 'output', 'results', 'clip.mp4'), 'movie');
+      writeFileSync(join(root, 'node_modules', 'pkg', 'clip.mp4'), 'dependency');
+      writeFileSync(join(root, 'private', 'hidden.txt'), 'excluded');
+      expect(remoteReadFileChunk(root, 'clip.mp4', 0).path).toBe('output/results/clip.mp4');
+      expect(remoteReadFileChunk(root, 'results/clip.mp4', 0).path).toBe('output/results/clip.mp4');
+      expect(() => remoteReadFile(root, 'lip.mp4')).toThrow('File not found in the project: lip.mp4');
+      expect(() => remoteReadFile(root, 'hidden.txt', ['private'])).toThrow('File not found in the project');
+      // An exact path always wins; two candidates are never guessed.
+      writeFileSync(join(root, 'output', 'clip.mp4'), 'second');
+      expect(() => remoteReadFileChunk(root, 'clip.mp4', 0)).toThrow('Several project files match clip.mp4');
+      expect(remoteReadFileChunk(root, 'output/clip.mp4', 0).path).toBe('output/clip.mp4');
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it('tells large text apart from large binary data', () => {
+    const root = mkdtempSync(join(tmpdir(), 'deck-remote-large-'));
+    try {
+      const size = REMOTE_MAX_FILE_BYTES + 1;
+      writeFileSync(join(root, 'server.log'), Buffer.alloc(size, 'a'));
+      writeFileSync(join(root, 'model.bin'), Buffer.alloc(size));
+      expect(remoteReadFile(root, 'server.log')).toEqual({ tooLarge: true, size });
+      expect(remoteReadFile(root, 'model.bin')).toEqual({ binary: true, size });
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 

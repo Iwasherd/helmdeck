@@ -1,8 +1,12 @@
 import { execFile } from 'node:child_process';
 import {
+  closeSync,
+  existsSync,
   mkdirSync,
+  openSync,
   realpathSync,
   readFileSync,
+  readSync,
   readdirSync,
   statSync,
   writeFileSync,
@@ -14,10 +18,9 @@ import { promisify } from 'node:util';
 const exec = promisify(execFile);
 
 export const REMOTE_MAX_FILE_BYTES = 8 * 1024 * 1024;
-// Self-contained HTML reports embed their images, so they get a larger limit.
-export const REMOTE_MAX_HTML_BYTES = 20 * 1024 * 1024;
-// JSON escaping can inflate a page. After encryption and base64 this still fits the 32 MB transfer limit.
-const REMOTE_MAX_HTML_JSON_BYTES = 23 * 1024 * 1024;
+// One part of a file download. Small parts keep relay heartbeats and chat events moving on slow links.
+export const REMOTE_FILE_CHUNK_BYTES = 1024 * 1024;
+const REMOTE_FILE_SEARCH_ENTRIES = 50_000;
 export const REMOTE_MAX_ATTACHMENTS = 6;
 export const REMOTE_MAX_ATTACHMENTS_BYTES = 15 * 1024 * 1024;
 export const REMOTE_PROJECTS_ROOT = join(homedir(), 'Projects');
@@ -233,20 +236,70 @@ export function remoteListDirectory(rootPath, relativePath = '', excludes = []) 
     .sort((a, b) => (Number(b.isDir) - Number(a.isDir)) || a.name.localeCompare(b.name));
 }
 
-export function remoteReadFile(rootPath, relativePath) {
+// Agents often link a file by name only. If the exact path does not exist, use the single project
+// file whose path ends with it.
+function findProjectFile(root, relativePath, excludes) {
+  const wanted = relativePath.split(sep).join('/');
+  const queue = [root];
+  const matches = [];
+  let visited = 0;
+  while (queue.length && matches.length < 2 && visited < REMOTE_FILE_SEARCH_ENTRIES) {
+    const dir = queue.shift();
+    let entries = [];
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    visited += entries.length;
+    for (const entry of entries) {
+      const absolute = join(dir, entry.name);
+      const path = projectRelative(root, absolute);
+      if (entry.isDirectory()) {
+        if (entry.name !== '.git' && entry.name !== 'node_modules' && !isExcluded(path, excludes)) queue.push(absolute);
+      } else if (entry.isFile() && path.endsWith(`/${wanted}`)) matches.push(absolute);
+    }
+  }
+  if (matches.length > 1) throw new Error(`Several project files match ${wanted}. Open the right one from Files.`);
+  if (!matches.length) throw new Error(`File not found in the project: ${wanted}`);
+  return matches[0];
+}
+
+function remoteFileInProject(rootPath, relativePath, excludes = []) {
   const target = remotePathInProject(rootPath, relativePath);
   const root = realpathSync(resolve(rootPath));
-  const actual = realpathSync(target);
+  const actual = existsSync(target)
+    ? realpathSync(target)
+    : findProjectFile(root, projectRelative(rootPath, target), excludes);
   if (actual !== root && !actual.startsWith(`${root}${sep}`)) {
     throw new Error('Path escapes project root');
   }
-  const stat = statSync(target);
+  const stat = statSync(actual);
   if (stat.isDirectory()) throw new Error('Path is a directory');
-  const extension = extname(target).toLowerCase();
-  const isHtml = REMOTE_HTML_EXTENSIONS.has(extension);
-  if (stat.size > (isHtml ? REMOTE_MAX_HTML_BYTES : REMOTE_MAX_FILE_BYTES)) return { tooLarge: true, size: stat.size };
-  const data = readFileSync(target);
+  return { actual, root, stat };
+}
+
+function readFilePart(path, offset, length) {
+  const buffer = Buffer.alloc(length);
+  const fd = openSync(path, 'r');
+  try {
+    return buffer.subarray(0, readSync(fd, buffer, 0, length, offset));
+  } finally { closeSync(fd); }
+}
+
+// Returns one part of a file. The phone joins the parts on disk, so the file size has no limit.
+export function remoteReadFileChunk(rootPath, relativePath, offset = 0, excludes = []) {
+  const { actual, root, stat } = remoteFileInProject(rootPath, relativePath, excludes);
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > stat.size) throw new Error('Invalid file offset');
+  const data = readFilePart(actual, offset, Math.min(REMOTE_FILE_CHUNK_BYTES, stat.size - offset));
+  return { path: projectRelative(root, actual), size: stat.size, mtimeMs: stat.mtimeMs, data: data.toString('base64') };
+}
+
+export function remoteReadFile(rootPath, relativePath, excludes = []) {
+  const { actual, stat } = remoteFileInProject(rootPath, relativePath, excludes);
+  const extension = extname(actual).toLowerCase();
   const mediaType = REMOTE_PREVIEW_MEDIA_TYPES.get(extension);
+  if (stat.size > REMOTE_MAX_FILE_BYTES) {
+    if (!mediaType && readFilePart(actual, 0, 8192).includes(0)) return { binary: true, size: stat.size };
+    return { tooLarge: true, size: stat.size };
+  }
+  const data = readFileSync(actual);
   if (mediaType) {
     return {
       contentBase64: data.toString('base64'),
@@ -256,10 +309,8 @@ export function remoteReadFile(rootPath, relativePath) {
   }
   if (data.includes(0)) return { binary: true, size: stat.size };
   // HTML stays text (older phone apps show the source); newer apps render it as a page.
-  const content = data.toString('utf8');
-  if (!isHtml) return { content, size: stat.size };
-  if (Buffer.byteLength(JSON.stringify(content)) > REMOTE_MAX_HTML_JSON_BYTES) return { tooLarge: true, size: stat.size };
-  return { content, mediaType: 'text/html', size: stat.size };
+  if (REMOTE_HTML_EXTENSIONS.has(extension)) return { content: data.toString('utf8'), mediaType: 'text/html', size: stat.size };
+  return { content: data.toString('utf8'), size: stat.size };
 }
 
 export function parseRemoteGitStatus(text) {
