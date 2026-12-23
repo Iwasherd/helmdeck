@@ -8,7 +8,6 @@ import {
   appendStoredFilesToPrompt,
   parseRemoteGitStatus,
   prepareRemoteAttachments,
-  REMOTE_MAX_ATTACHMENTS_BYTES,
   REMOTE_FILE_CHUNK_BYTES,
   REMOTE_MAX_FILE_BYTES,
   remoteCreateGitWorktree,
@@ -19,6 +18,7 @@ import {
   remotePathInProject,
   remoteReadFile,
   remoteReadFileChunk,
+  remoteStoreUploadChunk,
   remoteWorktreeOptions,
   remoteWorktreeProvisionPrompt,
 } from './remote-api.js';
@@ -26,10 +26,6 @@ import { chunkRelayMessage } from './remote-relay-client.js';
 import { encryptJson, randomSecret } from '../shared/remote-crypto.js';
 
 describe('remote API helpers', () => {
-  it('caps a message attachment batch at 15 MB', () => {
-    expect(REMOTE_MAX_ATTACHMENTS_BYTES).toBe(15 * 1024 * 1024);
-  });
-
   it('lists project-relative files and respects exclusions', () => {
     const root = mkdtempSync(join(tmpdir(), 'deck-remote-'));
     mkdirSync(join(root, 'src'));
@@ -231,6 +227,40 @@ describe('remote API helpers', () => {
     ]);
     expect(readFileSync(join(root, result.storedFiles[0].path), 'utf8')).toBe('hello');
     expect(appendStoredFilesToPrompt('Review this', result.storedFiles)).toContain(result.storedFiles[0].path);
+  });
+
+  it('stores a large attachment in parts and gives the agent its path', () => {
+    const root = mkdtempSync(join(tmpdir(), 'deck-remote-upload-'));
+    try {
+      const movie = randomBytes(2500);
+      const send = (offset, end) => remoteStoreUploadChunk(root, {
+        clientMessageId: 'message-2', name: 'clip.mp4', offset, data: movie.subarray(offset, end).toString('base64'),
+      });
+      const row = { name: 'clip.mp4', mediaType: 'video/mp4', size: movie.length, uploaded: true };
+      const resume = { clientMessageId: 'message-2', name: 'clip.mp4', offset: 0, data: '' };
+
+      expect(remoteStoreUploadChunk(root, resume)).toEqual({ received: 0 });
+      expect(() => prepareRemoteAttachments(root, [row], 'message-2')).toThrow('did not finish uploading');
+      expect(send(0, 1000)).toEqual({ received: 1000 });
+      expect(send(0, 1000)).toEqual({ received: 1000 }); // The phone repeats a part when the reply is lost.
+      expect(remoteStoreUploadChunk(root, resume)).toEqual({ received: 1000 });
+      expect(() => send(2000, 2500)).toThrow('Invalid upload offset');
+      send(1000, 2000);
+      expect(() => prepareRemoteAttachments(root, [row], 'message-2')).toThrow('did not finish uploading');
+      expect(send(2000, 2500)).toEqual({ received: 2500 });
+
+      const { storedFiles, imageBlocks } = prepareRemoteAttachments(root, [row], 'message-2');
+      expect(imageBlocks).toEqual([]);
+      expect(storedFiles).toEqual([
+        { name: 'clip.mp4', path: '.deck/remote-uploads/message-2/clip.mp4', mediaType: 'video/mp4', size: 2500 },
+      ]);
+      expect(readFileSync(join(root, storedFiles[0].path)).equals(movie)).toBe(true);
+      // Another message never sees this file, and a name cannot leave the upload folder.
+      expect(() => prepareRemoteAttachments(root, [row], 'message-3')).toThrow('did not finish uploading');
+      remoteStoreUploadChunk(root, { clientMessageId: '../../up', name: '../../../escape.txt', offset: 0, data: 'aGk=' });
+      expect(readFileSync(join(root, '.deck/remote-uploads/-up/escape.txt'), 'utf8')).toBe('hi');
+      expect(() => remoteStoreUploadChunk(root, { name: 'a', offset: 0 })).toThrow('no message id');
+    } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
   it('tracks connected and busy agent state from events', () => {

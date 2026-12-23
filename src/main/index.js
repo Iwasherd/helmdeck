@@ -40,6 +40,7 @@ import {
   remoteListDirectory,
   remoteReadFile,
   remoteReadFileChunk,
+  remoteStoreUploadChunk,
   remoteWorktreeOptions,
   remoteWorktreeProvisionPrompt,
 } from './remote-api.js';
@@ -1930,6 +1931,7 @@ const remoteHandlers = {
     const project = projectById(projectId);
     return remoteReadFileChunk(project.dir, path, offset, project.excludes || []);
   },
+  'fs.uploadChunk': async ({ projectId, ...part }) => remoteStoreUploadChunk(projectById(projectId).dir, part),
   'fs.writeFile': async ({ projectId, path, content }) => {
     const project = projectById(projectId);
     writeFileSync(pathInProject(project, path), String(content ?? ''));

@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import {
+  appendFileSync,
   closeSync,
   existsSync,
   mkdirSync,
@@ -22,7 +23,6 @@ export const REMOTE_MAX_FILE_BYTES = 8 * 1024 * 1024;
 export const REMOTE_FILE_CHUNK_BYTES = 1024 * 1024;
 const REMOTE_FILE_SEARCH_ENTRIES = 50_000;
 export const REMOTE_MAX_ATTACHMENTS = 6;
-export const REMOTE_MAX_ATTACHMENTS_BYTES = 15 * 1024 * 1024;
 export const REMOTE_PROJECTS_ROOT = join(homedir(), 'Projects');
 
 const REMOTE_PREVIEW_MEDIA_TYPES = new Map([
@@ -373,6 +373,25 @@ function safeMessageId(value) {
   return String(value || '').replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 80) || `remote-${Date.now()}`;
 }
 
+function remoteUploadPath(rootPath, clientMessageId, name) {
+  const relativePath = join('.deck', 'remote-uploads', safeMessageId(clientMessageId), name).split(sep).join('/');
+  return { relativePath, absolutePath: remotePathInProject(rootPath, relativePath) };
+}
+
+// Appends one part of a large attachment and returns how many bytes are stored. The phone continues
+// from that number, so an empty part resumes an upload and a repeated part is not stored twice.
+export function remoteStoreUploadChunk(rootPath, { clientMessageId, name, offset, data = '' } = {}) {
+  if (!clientMessageId) throw new Error('Upload has no message id');
+  const { absolutePath } = remoteUploadPath(rootPath, clientMessageId, safeAttachmentName(name, 0));
+  const stored = existsSync(absolutePath) ? statSync(absolutePath).size : 0;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > stored) throw new Error('Invalid upload offset');
+  if (offset < stored || !data) return { received: stored };
+  const bytes = Buffer.from(String(data), 'base64');
+  mkdirSync(dirname(absolutePath), { recursive: true });
+  appendFileSync(absolutePath, bytes);
+  return { received: stored + bytes.length };
+}
+
 export function prepareRemoteAttachments(rootPath, attachments = [], clientMessageId = '') {
   const rows = Array.isArray(attachments) ? attachments.slice(0, REMOTE_MAX_ATTACHMENTS) : [];
   const imageBlocks = [];
@@ -380,12 +399,19 @@ export function prepareRemoteAttachments(rootPath, attachments = [], clientMessa
   let totalBytes = 0;
 
   rows.forEach((attachment, index) => {
+    if (attachment?.uploaded) {
+      const name = safeAttachmentName(attachment.name, index);
+      const { relativePath, absolutePath } = remoteUploadPath(rootPath, clientMessageId, name);
+      const size = existsSync(absolutePath) ? statSync(absolutePath).size : 0;
+      if (!size || size !== attachment.size) throw new Error(`Attachment ${name} did not finish uploading`);
+      totalBytes += size;
+      storedFiles.push({ name, path: relativePath, mediaType: String(attachment.mediaType || 'application/octet-stream'), size });
+      return;
+    }
     if (!attachment?.data) return;
     const data = Buffer.from(String(attachment.data), 'base64');
     if (!data.length) return;
-    if (data.length > REMOTE_MAX_FILE_BYTES) throw new Error(`Attachment is larger than ${REMOTE_MAX_FILE_BYTES} bytes`);
     totalBytes += data.length;
-    if (totalBytes > REMOTE_MAX_ATTACHMENTS_BYTES) throw new Error('Attachments are too large');
 
     const mediaType = String(attachment.mediaType || 'application/octet-stream');
     const name = safeAttachmentName(attachment.name, index);
@@ -397,11 +423,9 @@ export function prepareRemoteAttachments(rootPath, attachments = [], clientMessa
       return;
     }
 
-    const relativeDir = join('.deck', 'remote-uploads', safeMessageId(clientMessageId));
-    const absoluteDir = remotePathInProject(rootPath, relativeDir);
-    mkdirSync(absoluteDir, { recursive: true });
-    const relativePath = join(relativeDir, name).split(sep).join('/');
-    writeFileSync(remotePathInProject(rootPath, relativePath), data);
+    const { relativePath, absolutePath } = remoteUploadPath(rootPath, clientMessageId, name);
+    mkdirSync(dirname(absolutePath), { recursive: true });
+    writeFileSync(absolutePath, data);
     storedFiles.push({ name, path: relativePath, mediaType, size: data.length });
   });
 
