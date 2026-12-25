@@ -157,8 +157,13 @@ contextBridge.exposeInMainWorld('deck', {
   // Sessions
   startSession: (projectId, { resume, systemPrompt, model } = {}) =>
     ipcRenderer.invoke('session:start', projectId, { resume: !!resume, systemPrompt: systemPrompt || '', model: model || '' }),
-  sendMessage: (projectId, text) => ipcRenderer.invoke('session:send', projectId, text),
-  steerMessage: (projectId, text) => ipcRenderer.invoke('session:steer', projectId, text),
+  sendMessage: (projectId, text, task) => ipcRenderer.invoke('session:send', projectId, text, task),
+  steerMessage: (projectId, text, task) => ipcRenderer.invoke('session:steer', projectId, text, task),
+  boardTasks: (projectId) => ipcRenderer.invoke('board:list', projectId),
+  boardMessages: (projectId, taskId) => ipcRenderer.invoke('board:messages', projectId, taskId),
+  updateBoardTask: (projectId, taskId, patch) => ipcRenderer.invoke('board:update', projectId, taskId, patch),
+  removeBoardTask: (projectId, taskId) => ipcRenderer.invoke('board:remove', projectId, taskId),
+  onBoardChanged: (cb) => ipcRenderer.on('board:changed', (_e, projectId, snapshot) => cb(projectId, snapshot)),
   codexStatus: (projectId) => ipcRenderer.invoke('codex:status', projectId),
   interrupt: (projectId) => ipcRenderer.invoke('session:interrupt', projectId),
   setSessionModel: (projectId, model) => ipcRenderer.invoke('session:setModel', projectId, model),

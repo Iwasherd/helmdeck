@@ -40,6 +40,7 @@ import { openProjectTickets } from '../project-tickets/project-tickets.js';
 import { openMergeRequests } from '../merge-requests/merge-requests.js';
 import { ticketBranchName } from '../../../shared/task-metadata.js';
 import { switchTopicsProject } from '../topics/topics.svelte.js';
+import { switchBoardProject } from '../task-board/task-board.svelte.js';
 
 const $ = (id) => document.getElementById(id);
 const projectEffects = createLatestEffectQueue('project-switch');
@@ -283,6 +284,7 @@ export async function selectProject(projectId) {
   }
   state.activeId = projectId;
   switchTopicsProject(projectId);
+  switchBoardProject(projectId);
   deck.setLastOpened(projectId);
   const project = activeProject();
   if (project && !Array.isArray(project.chatRecords)) {

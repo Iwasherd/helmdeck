@@ -779,9 +779,12 @@ function broadcastRemoteEvent(projectId, event, data) {
   return metadata.sequence || 0;
 }
 
-// Tasks the agent puts on the board, shown in the Tasks tab of the phone app.
+// Tasks the agent puts on the board, shown on the desktop and in the phone app.
 const taskBoard = createTaskBoard(join(app.getPath('userData'), 'project-boards'), {
-  onChange: (projectId, snapshot) => broadcastRemoteEvent(projectId, 'tasks:changed', snapshot),
+  onChange: (projectId, snapshot) => {
+    win?.webContents.send('board:changed', projectId, snapshot);
+    broadcastRemoteEvent(projectId, 'tasks:changed', snapshot);
+  },
 });
 
 function broadcastRemoteAgentState(projectId, state) {
@@ -3771,17 +3774,28 @@ ipcMain.handle('session:start', async (_e, projectId, { resume, systemPrompt, mo
   return { resumed: !!(resume && project.lastSessionId), engine: 'claude' };
 });
 
-ipcMain.handle('session:send', (_e, projectId, text) => {
-  taskBoard.beginTurn(projectId, '');
-  const content = contentWithFreshTaskContext(projectId, consumeRemoteHandoffSeed(projectId, text));
+ipcMain.handle('board:list', (_e, projectId) => taskBoard.snapshot(projectId));
+ipcMain.handle('board:messages', (_e, projectId, taskId) => taskBoard.messages(projectId, taskId));
+ipcMain.handle('board:update', (_e, projectId, taskId, patch) => taskBoard.update(projectId, taskId, patch));
+ipcMain.handle('board:remove', (_e, projectId, taskId) => taskBoard.remove(projectId, taskId));
+
+// Starts a desktop turn. `task` = { taskId, id, text } when the message was written in a task.
+function desktopTurnContent(projectId, content, task) {
+  const card = taskBoard.beginTurn(projectId, task?.taskId || '', task);
+  const withCard = !card ? content
+    : (typeof content === 'string' ? `${card}\n\n${content}` : [{ type: 'text', text: card }, ...content]);
+  return contentWithFreshTaskContext(projectId, consumeRemoteHandoffSeed(projectId, withCard));
+}
+
+ipcMain.handle('session:send', (_e, projectId, text, task) => {
+  const content = desktopTurnContent(projectId, text, task);
   noteUsagePrompt(projectId, content);
   return engineFor(projectId).send(projectId, content);
 });
 
-ipcMain.handle('session:steer', (_e, projectId, text) => {
-  taskBoard.beginTurn(projectId, '');
+ipcMain.handle('session:steer', (_e, projectId, text, task) => {
   const engine = engineFor(projectId);
-  const content = contentWithFreshTaskContext(projectId, consumeRemoteHandoffSeed(projectId, text));
+  const content = desktopTurnContent(projectId, text, task);
   noteUsagePrompt(projectId, content);
   return typeof engine.steer === 'function' ? engine.steer(projectId, content) : engine.send(projectId, content);
 });

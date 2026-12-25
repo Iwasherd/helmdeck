@@ -2,6 +2,13 @@
 // answer works the same for every engine, also in a conversation that started before this feature.
 const BLOCK = /^```tasks[ \t]*\n([\s\S]*?)^```[ \t]*$\n?/gm;
 
+// The card of a task goes before the user's text. The last line lets the history show only the text.
+const CARD_END = '[Message about this task]';
+const CARD = /^\[Helmdeck task: [\s\S]*?\n\[Message about this task\]\s*/;
+
+export const taskCardText = (lines) => [...lines, CARD_END].filter(Boolean).join('\n');
+export const stripTaskCard = (text) => String(text || '').replace(CARD, '');
+
 export function parseTaskRows(source) {
   try {
     const parsed = JSON.parse(source);

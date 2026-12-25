@@ -50,6 +50,9 @@
   import { projectsStore } from './features/projects/model.svelte.js';
   import UsageModal from './features/usage/UsageModal.svelte';
   import TopicTabs from './features/topics/TopicTabs.svelte';
+  import TaskList from './features/task-board/TaskList.svelte';
+  import TaskHeader from './features/task-board/TaskHeader.svelte';
+  import { boardStore, openTask, pinnedTask, showTask, closeTask, taskLabel } from './features/task-board/task-board.svelte.js';
   import { usageStore } from './features/usage/model.svelte.js';
   import { openUsage, usageChipHot, usageChipText } from './features/usage/usage.js';
   import NotificationInbox from './features/notifications/NotificationInbox.svelte';
@@ -74,7 +77,8 @@
   function setMode(mode) {
     shell.mode = mode;
     if (mode === 'git') switchSideTab('changes');
-    else if (mode === 'chat') switchSideTab('files');
+    else if (mode === 'chat') { closeTask(); switchSideTab('files'); }
+    else if (mode === 'tasks') { switchSideTab('tasks'); if (!openTask() && pinnedTask()) showTask(pinnedTask().id); }
     else if (mode === 'editor') { layout.viewer = true; switchSideTab('files'); } // file takes the center
     else if (mode === 'review') layout.browser = false; // Electron webviews can keep eating clicks when only CSS-hidden.
     else if (mode === 'debug') layout.browser = false;
@@ -105,6 +109,11 @@
     const text = current ? `${current}\n\n${prompt}` : prompt;
     await setComposerText(text, text.length);
   }
+  function askForTasks() {
+    closeTask();
+    void send('What tasks do I have? Put them on the task board.');
+  }
+  const openTasks = $derived(boardStore.tasks.filter((task) => task.state !== 'done').length);
   function toggleTheme() { applyMode(nextMode(readMode())); }
   function toggleDevTools() { deck.toggleDevTools?.(); }
 
@@ -182,6 +191,7 @@
   // are added by the palette itself from the active session).
   configureCommandPalette({ nav: [
     { title: 'Chat', sub: 'Switch to chat mode', icon: 'i-lucide-message-square', run: () => setMode('chat') },
+    { title: 'Tasks', sub: 'Task board of the project', icon: 'i-lucide-list-checks', run: () => setMode('tasks') },
     { title: 'Source control', sub: 'Review changes', icon: 'i-lucide-git-branch', run: () => setMode('git') },
     { title: 'Editor', sub: 'Open the file editor', icon: 'i-lucide-code', run: () => setMode('editor') },
     { title: 'Debugger', sub: 'Launch Node, Bun, and Go targets', icon: 'i-lucide-bug-play', run: () => setMode('debug') },
@@ -199,6 +209,10 @@
 <nav class="rail">
   <button class="railbtn" title="Command palette (⌘K)" aria-label="Command palette" onclick={openPalette}><span class="i-lucide-search"></span></button>
   <button class="railbtn" class:active={shell.mode === 'chat'} title="Chat" aria-label="Chat" onclick={() => setMode('chat')}><span class="i-lucide-message-square"></span></button>
+  <button class="railbtn iconbtn" class:active={shell.mode === 'tasks'} title="Tasks" aria-label="Tasks" onclick={() => setMode('tasks')}>
+    <span class="i-lucide-list-checks"></span>
+    {#if openTasks > 0}<span class="rail-cnt">{openTasks}</span>{/if}
+  </button>
   <button class="railbtn" class:active={shell.mode === 'git'} title="Source control" aria-label="Source control" onclick={() => setMode('git')}><span class="i-lucide-git-branch"></span></button>
   <button class="railbtn" class:active={shell.mode === 'editor'} title="Editor" aria-label="Editor" onclick={() => setMode('editor')}><span class="i-lucide-code"></span></button>
   <button class="railbtn iconbtn" class:active={shell.mode === 'review'} title="Review" aria-label="Review" onclick={() => setMode('review')}>
@@ -239,6 +253,7 @@
   <div id="side-tabs" hidden={!sidePanel.tabsVisible}>
     <button class="side-tab" class:active={sidePanel.tab === 'files'} data-tab="files" onclick={() => switchSideTab('files')}>Files</button>
     <button class="side-tab" class:active={sidePanel.tab === 'changes'} data-tab="changes" onclick={() => switchSideTab('changes')}>Changes <span id="changes-count">{sidePanel.changesCount || ''}</span></button>
+    <button class="side-tab" class:active={sidePanel.tab === 'tasks'} data-tab="tasks" onclick={() => switchSideTab('tasks')}>Tasks</button>
   </div>
 
   <div id="tree-wrap" hidden={!(sidePanel.treeVisible && sidePanel.tab === 'files')}>
@@ -250,6 +265,8 @@
     </h2>
     <div id="file-tree-mount"></div>
   </div>
+
+  {#if sidePanel.tab === 'tasks'}<TaskList onAsk={askForTasks} />{/if}
 
   <div id="changes-view" hidden={sidePanel.tab !== 'changes'}>
     <div id="git-toolbar">
@@ -396,7 +413,7 @@
       </div>
       </div>
     </header>
-    <TopicTabs />
+    {#if openTask()}<TaskHeader />{:else}<TopicTabs />{/if}
     <!-- ChatLog — Svelte island, renders its inner #messages -->
     <div id="messages-mount"></div>
     <div id="stt-status" hidden></div>
@@ -412,6 +429,14 @@
     <!-- SlashMenu / MentionMenu — Svelte islands -->
     <div id="mention-menu-mount"></div>
     <div id="slash-menu-mount"></div>
+    {#if pinnedTask() && !openTask()}
+      <button class="pinned-task" title="Open the pinned task" onclick={() => showTask(pinnedTask().id)}>
+        <span class="i-lucide-pin"></span>
+        <strong>{taskLabel(pinnedTask())}</strong>
+        <span class="pt-step">{pinnedTask().steps[pinnedTask().step]}</span>
+        <span class="i-lucide-chevron-right"></span>
+      </button>
+    {/if}
     <footer id="composer" class:drop-active={fileDragActive}
             ondragenter={onComposerDragEnter} ondragover={onComposerDragOver}
             ondragleave={onComposerDragLeave} ondrop={onComposerDrop}>
@@ -442,7 +467,7 @@
                   onkeydown={(e) => runUiAction('composer:keydown', e)}
                   onpaste={(e) => runUiAction('composer:paste', e)}
                   onblur={() => runUiAction('composer:blur')}
-                  placeholder="Message…  (@ to add a file to context · Enter to send · Shift+Enter newline · Ctrl+M dictate)"></textarea>
+                  placeholder="{openTask() ? `Message about ${taskLabel(openTask())}…` : 'Message…'}  (@ to add a file to context · Enter to send · Shift+Enter newline · Ctrl+M dictate)"></textarea>
         <div id="composer-bar">
           <div class="cbar-left">
             <button id="attach-btn" class="icon-btn" title="Attach files" aria-label="Attach files" onclick={(e) => runUiAction('composer:attach', e)}>

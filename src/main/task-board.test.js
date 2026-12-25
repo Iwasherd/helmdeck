@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { splitTaskBlocks } from '../shared/task-block.js';
+import { splitTaskBlocks, stripTaskCard } from '../shared/task-block.js';
 import { createTaskBoard } from './task-board.js';
 
 const P = 'project-1';
@@ -72,7 +72,9 @@ describe('task board', () => {
     publish([{ key: 'A-1', title: 'Bank filter', summary: 'API is ready', steps: ['Plan', 'Build'] }]);
     const [{ id }] = tasks();
     const card = board.beginTurn(P, id, { id: 'm1', text: 'Write the comment' });
-    expect(card).toBe('[Helmdeck task: A-1 — Bank filter]\nStep 1 of 2: Plan\nKnown so far: API is ready');
+    expect(card).toBe('[Helmdeck task: A-1 — Bank filter]\nStep 1 of 2: Plan\nKnown so far: API is ready\n[Message about this task]');
+    expect(stripTaskCard(`${card}\n\nFix it`)).toBe('Fix it');
+    expect(stripTaskCard('Fix it')).toBe('Fix it');
     board.beginTurn(P, id, { id: 'm1', text: 'Write the comment' }); // a retry of the same message
     board.handleEvent(P, answer('subagent', { parent_tool_use_id: 't1' }));
     board.handleEvent(P, { type: 'assistant', message: { phase: 'commentary', content: [{ type: 'text', text: 'Looking…' }] } });

@@ -19,6 +19,7 @@
   import { engineLabel, projectEngine } from '../../lib/engines.js';
   import { topicsStore, activeTopic, refSet } from '../topics/topics.svelte.js';
   import { filterRecordsForTopic } from '../topics/topic-helpers.js';
+  import { boardStore, taskRecords } from '../task-board/task-board.svelte.js';
 
   let {
     renderAssistant = () => {},     // (node, text, model) -> markdown + model badge
@@ -48,6 +49,8 @@
   });
   const visible = $derived.by(() => {
     chatStore.rev;
+    // An open task shows its own conversation instead of the project chat.
+    if (boardStore.openId) return taskRecords(chatStore.records).map(snapshotRecord);
     if (topic) {
       return filterRecordsForTopic(chatStore.records, topicHashes, { fromId: topicTurnStart })
         .slice(-MAX_RENDERED).map(snapshotRecord);
@@ -96,7 +99,7 @@
   });
 
   async function onScroll() {
-    if (!topic && container.scrollTop < 80 && chatStore.winStart > 0) {
+    if (!topic && !boardStore.openId && container.scrollTop < 80 && chatStore.winStart > 0) {
       const prevH = container.scrollHeight;
       chatStore.winStart = olderStart(chatStore.winStart);
       await tick();
@@ -123,6 +126,7 @@
   $effect(() => {
     chatStore.scrollReq;
     topicsStore.active; // a tab switch also starts at the newest message
+    boardStore.openId; // and so does an opened task
     if (!container) return;
     atBottom = true;
     pinToBottom();
@@ -250,7 +254,9 @@
 </script>
 
 <div id="messages" bind:this={container} onscroll={onScroll}>
-  {#if topic && !visible.length}
+  {#if boardStore.openId && !visible.length}
+    <div class="topic-empty" style="text-align:center;color:var(--ink-3);font-size:13px;padding:40px 0">Messages about this task stay here.</div>
+  {:else if topic && !visible.length}
     <div class="topic-empty" style="text-align:center;color:var(--ink-3);font-size:13px;padding:40px 0">No messages in this topic yet.</div>
   {/if}
   {#each visible as r (r.id)}

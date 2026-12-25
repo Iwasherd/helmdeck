@@ -19,6 +19,7 @@ import { renderProjects } from '../projects/projects.js';
 import { projectEngine } from '../../lib/engines.js';
 import { formatCodexStatus } from '../../../shared/codex-status.js';
 import { topicForSend, bindTurnToTopic } from '../topics/topics.js';
+import { taskForSend } from '../task-board/task-board.svelte.js';
 import { topicSendPrefix, withTopicPrefix } from '../topics/topic-helpers.js';
 
 const $ = (id) => document.getElementById(id);
@@ -120,14 +121,19 @@ function enqueueRequest(projectId, item, { front = false } = {}) {
   renderProjects();
 }
 
+function sentText(item) {
+  let label = item.text;
+  if (item.atts.length) label += `${label ? '\n' : ''}📎 ${item.atts.map((a) => a.name).join(', ')}`;
+  if (item.rvText) label = (label ? `${label}\n` : '') + `🔍 ${item.rvCount} review thread${item.rvCount === 1 ? '' : 's'}`;
+  return label;
+}
+
 function renderSentRequest(projectId, item) {
   if (item.label) {
     addCollapsiblePrompt(projectId, item.label, item.text);
     return null;
   }
-  let label = item.text;
-  if (item.atts.length) label += `${label ? '\n' : ''}📎 ${item.atts.map((a) => a.name).join(', ')}`;
-  if (item.rvText) label = (label ? `${label}\n` : '') + `🔍 ${item.rvCount} review thread${item.rvCount === 1 ? '' : 's'}`;
+  const label = sentText(item);
   const pastes = item.pastes.map((p) => ({ id: p.id, chars: p.chars, lines: p.lines, preview: previewPaste(p.text) }));
   const attachments = item.atts.map((a) => ({
     id: a.path, name: a.name, mediaType: a.mediaType, isImage: a.isImage,
@@ -183,9 +189,12 @@ async function deliverRequest(projectId, item, { steer = false } = {}) {
   if (!s.running) throw new Error('Session is not running');
   if (s.locked) throw new Error(s.lockLabel || 'Composer is locked');
   const prepared = await prepareRequest(projectId, item);
+  // Slash commands stay untouched so the CLI still recognises them.
+  const task = item.taskId && !item.text.startsWith('/')
+    ? [{ taskId: item.taskId, id: item.id, text: sentText(item) || '[pasted text]' }] : [];
   const result = steer && typeof deck.steerMessage === 'function'
-    ? await deck.steerMessage(projectId, prepared.content)
-    : await deck.sendMessage(projectId, prepared.content);
+    ? await deck.steerMessage(projectId, prepared.content, ...task)
+    : await deck.sendMessage(projectId, prepared.content, ...task);
   if (result === null) throw new Error('The session did not accept the message');
   if (result?.ok === false) throw new Error(result.error || 'The session did not accept the message');
   if (prepared.seed && s.seed === prepared.seed) s.seed = null;
@@ -310,7 +319,10 @@ export async function send(textOverride, opts = {}) {
   const item = captureRequest(textOverride, opts);
   if (!item) return false;
   item.projectId = projectId;
-  if (textOverride == null) item.topic = topicForSend(projectId);
+  if (textOverride == null) {
+    item.taskId = taskForSend(projectId);
+    if (!item.taskId) item.topic = topicForSend(projectId);
+  }
 
   // Read Codex status directly from app-server. This avoids spending a model turn
   // just to inspect context and rate limits.

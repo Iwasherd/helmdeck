@@ -1323,3 +1323,12 @@
 .deck-shell .msg .prose .chat-task-head { font-weight: 600; }
 .deck-shell .msg .prose .chat-task-key { margin-right: 10px; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--accent); }
 .deck-shell .msg .prose .chat-task-meta { font-size: 13px; color: var(--ink-3); }
+
+/* Pinned task above the composer (App.svelte); it opens the task. */
+.deck-shell .pinned-task {
+  display: flex; align-items: center; gap: 9px; flex: none; margin: 4px 16px 0; padding: 8px 12px;
+  font: inherit; font-size: 12.5px; text-align: left; color: var(--ink); cursor: pointer;
+  background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: var(--radius-sm);
+}
+.deck-shell .pinned-task [class^="i-"] { flex: none; width: 13px; height: 13px; color: var(--accent); }
+.deck-shell .pinned-task .pt-step { flex: 1; min-width: 0; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

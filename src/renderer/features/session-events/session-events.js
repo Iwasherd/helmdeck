@@ -14,6 +14,7 @@ import { chatHeader } from '../chat/model.svelte.js';
 import { renderCommandMenu } from '../command-menu/command-menu.js';
 import { renderTasks } from '../tasks/tasks.js';
 import { stripTopicPrefix } from '../topics/topic-helpers.js';
+import { stripTaskCard } from '../../../shared/task-block.js';
 import { renderProjects } from '../projects/projects.js';
 import { refreshChanges } from '../git/git.js';
 import { usageContextTokens } from '../../lib/token-usage.js';
@@ -51,13 +52,13 @@ export function renderHistory(projectId, history) {
     } // for context preload
 
     if (m.type === 'user') {
-      // Messages sent from a topic tab carry a topic header for the agent; show the user's text.
-      const content = typeof msg.content === 'string' ? stripTopicPrefix(msg.content) : msg.content;
+      // Messages sent from a topic tab or a task carry a header for the agent; show the user's text.
+      const content = typeof msg.content === 'string' ? stripTopicPrefix(stripTaskCard(msg.content)) : msg.content;
       if (typeof content === 'string') {
         if (content.trim() && !content.startsWith('<')) pushBubble('user', content);
       } else if (Array.isArray(content)) {
         for (const block of content) {
-          const text = block.type === 'text' ? stripTopicPrefix(block.text) : '';
+          const text = block.type === 'text' ? stripTopicPrefix(stripTaskCard(block.text)) : '';
           if (block.type === 'text' && text.trim() && !text.startsWith('<')) {
             pushBubble('user', text);
           } else if (block.type === 'tool_result') {

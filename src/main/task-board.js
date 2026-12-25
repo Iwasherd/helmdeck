@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { splitTaskBlocks } from '../shared/task-block.js';
+import { splitTaskBlocks, taskCardText } from '../shared/task-block.js';
 
 // The task board of a project: <baseDir>/<projectId>.json. The agent adds tasks and keeps their
 // summaries; only the user moves, closes, pins and removes them. Each task keeps its own
@@ -156,12 +156,12 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
       const task = find(projectId, taskId);
       turns.set(projectId, taskId);
       addMessage(projectId, taskId, { id, role: 'user', text });
-      return [
+      return taskCardText([
         `[Helmdeck task: ${[task.key, task.title].filter(Boolean).join(' — ')}]`,
         task.url,
         `Step ${task.step + 1} of ${task.steps.length}: ${task.steps[task.step]}`,
         task.summary ? `Known so far: ${task.summary}` : '',
-      ].filter(Boolean).join('\n');
+      ]);
     },
 
     // Watches the event stream of the project's agent.
