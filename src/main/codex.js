@@ -144,6 +144,7 @@ export class CodexManager {
     this.pending = new Map(); // jsonrpc id -> { resolve, reject }
     this.sessions = new Map(); // projectId -> { threadId, model, contextWindow }
     this.startingSessions = new Map();
+    this.threadListeners = new Map(); // threadId -> listener, for threads that belong to no project
     this.threadToProject = new Map(); // threadId -> projectId
     // Sub-agent threadId -> owning project, so a spawned agent's approvals reach its parent chat.
     this.subagentThreads = new Map();
@@ -237,6 +238,9 @@ export class CodexManager {
       const reason = `codex app-server exited (${code})${lastError ? `. ${lastError}` : ''}`;
       for (const [, p] of this.pending) p.reject(new Error(reason));
       this.pending.clear();
+      for (const listener of [...this.threadListeners.values()]) {
+        listener({ method: 'thread/realtime/error', params: { message: reason } });
+      }
       for (const [pid, session] of this.sessions) {
         session.resolveCompletion?.({ status: 'failed', error: { message: reason } });
         if (session.headless) continue;
@@ -304,6 +308,7 @@ export class CodexManager {
       return;
     }
     const threadId = note.params?.threadId || note.params?.thread?.id;
+    this.threadListeners.get(threadId)?.(note);
     const projectId = threadId ? this.threadToProject.get(threadId) : null;
     if (!projectId) return; // global / unrelated notifications
     const sess = this.sessions.get(projectId);
@@ -435,6 +440,16 @@ export class CodexManager {
       }).then(() => this._checkAuth());
     }
     return this.ready;
+  }
+
+  async request(method, params) {
+    await this._ensureReady();
+    return this._request(method, params);
+  }
+
+  onThread(threadId, listener) {
+    this.threadListeners.set(threadId, listener);
+    return () => this.threadListeners.delete(threadId);
   }
 
   async _checkAuth() {

@@ -159,3 +159,64 @@ describe('DictationManager refining', () => {
     expect(text()).toBe('draft');
   });
 });
+
+describe('DictationManager live recognition', () => {
+  const pcm = (ms, amplitude) => {
+    const buf = Buffer.alloc(ms * 32);
+    for (let i = 0; i < buf.length / 2; i++) buf.writeInt16LE(Math.round(Math.sin(i / 8) * amplitude * 32767), i * 2);
+    return buf;
+  };
+  const setup = (finish) => {
+    const texts = new Map();
+    const errors = [];
+    const session = { push: vi.fn(), finish, close: vi.fn() };
+    let handlers;
+    const refine = vi.fn(async () => 'from the recording');
+    const manager = new DictationManager({
+      emit: (channel, payload) => {
+        if (channel === 'dict:final' || channel === 'dict:interim') texts.set(payload.id, payload.text);
+        if (channel === 'dict:error') errors.push(payload.message);
+      },
+      transcribe: vi.fn(),
+      getRefiner: () => refine,
+      useWhisper: () => false,
+      getLive: () => (options) => { handlers = options; return session; },
+    });
+    manager.start('ru', { capture: 'external' });
+    const say = (ms = 1000) => { manager.pushPcm16(pcm(ms, 0.3)); manager.pushPcm16(pcm(600, 0)); };
+    return { manager, session, refine, errors, say, handlers, text: () => [...texts.values()].filter(Boolean).join(' ') };
+  };
+
+  it('shows words while the user speaks and does not send the recording', async () => {
+    const { manager, session, refine, say, handlers, text } = setup(async () => 'live text.');
+    for (let i = 0; i < 5; i++) say(5000);
+    handlers.onText('live');
+    expect(text()).toBe('live');
+    expect(session.push).toHaveBeenCalled();
+    await manager.stop();
+    expect(text()).toBe('live text.');
+    expect(refine).not.toHaveBeenCalled();
+  });
+
+  it('recognizes the whole recording when the live session fails', async () => {
+    const { manager, refine, errors, say, handlers, text } = setup(vi.fn());
+    manager.pushPcm16(pcm(200, 0.3)); // a short noise takes the first segment id
+    manager.pushPcm16(pcm(600, 0));
+    for (let i = 0; i < 4; i++) say(5000);
+    handlers.onText('live words');
+    handlers.onError(new Error('limit reached'));
+    say();
+    await manager.stop();
+    expect(errors).toEqual([expect.stringContaining('limit reached')]);
+    expect(refine).toHaveBeenCalledTimes(2);
+    expect(text()).toBe('from the recording from the recording');
+  });
+
+  it('recognizes the recording when the live session ends without text', async () => {
+    const { manager, refine, say, text } = setup(async () => '');
+    say();
+    await manager.stop();
+    expect(refine).toHaveBeenCalledTimes(1);
+    expect(text()).toBe('from the recording');
+  });
+});

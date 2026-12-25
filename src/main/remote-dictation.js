@@ -10,11 +10,12 @@ const MAX_CHUNK_BYTES = 512 * 1024;
 const MAX_STREAMS_PER_DEVICE = 2;
 
 export class RemoteDictationStreams {
-  constructor({ ensureReady, transcribe, getRefiner, useWhisper, idleMs = 2 * 60_000, stopWaitMs = 20_000, now = Date.now } = {}) {
+  constructor({ ensureReady, transcribe, getRefiner, useWhisper, getLive, idleMs = 2 * 60_000, stopWaitMs = 20_000, now = Date.now } = {}) {
     this.ensureReady = ensureReady;
     this.transcribe = transcribe;
     this.getRefiner = getRefiner;
     this.useWhisper = useWhisper;
+    this.getLive = getLive;
     this.idleMs = idleMs;
     this.stopWaitMs = stopWaitMs;
     this.now = now;
@@ -54,6 +55,7 @@ export class RemoteDictationStreams {
       },
       getRefiner: this.getRefiner,
       useWhisper: this.useWhisper,
+      getLive: this.getLive,
     });
     stream.manager.start(String(lang ?? ''), { capture: 'external' });
     this.streams.set(stream.id, stream);

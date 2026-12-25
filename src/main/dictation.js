@@ -66,12 +66,13 @@ function buildWav(pcm) {
 }
 
 export class DictationManager {
-  constructor({ emit, transcribe = sttTranscribe, getRefiner = () => null, useWhisper = () => true }) {
+  constructor({ emit, transcribe = sttTranscribe, getRefiner = () => null, useWhisper = () => true, getLive = () => null }) {
     this.emit = emit; // (channel, payload)
     this.transcribe = transcribe;
     // Returns a slower, more exact (wav, lang) => text, or null when it is turned off.
     this.getRefiner = getRefiner;
     this.useWhisper = useWhisper; // false: no drafts, the refiner alone writes the text
+    this.getLive = getLive; // returns open({ onText, onError }) of a live recognizer, or null
     this.latest = null; // the newest recording; late results of older ones are dropped
     this.proc = null;
     this.pipeline = null;
@@ -144,6 +145,11 @@ export class DictationManager {
 
     let refine = this.getRefiner();
     const drafting = !refine || this.useWhisper();
+    // With a live recognizer the blocks are only kept, in case it fails.
+    let live = null;
+    let hadLive = false;
+    let released = false;
+    let blocks = [];
     let block = []; // phrases that wait for the refiner: { id, pcm, text: Promise of the draft or null }
     const jobs = new Set();
 
@@ -172,15 +178,25 @@ export class DictationManager {
         track(id, text.then((t) => emitFinal(id, t)));
       }
       if (!refine) return;
-      block.push({ id, pcm, text });
-      if (block.reduce((bytes, phrase) => bytes + phrase.pcm.length, 0) >= (REFINE_BLOCK_MS * RATE * 2) / 1000) refineBlock();
+      // The live text has id 0, so the first recorded phrase must replace it.
+      block.push({ id: hadLive && !blocks.length && !block.length && !released ? 0 : id, pcm, text });
+      if (block.reduce((bytes, phrase) => bytes + phrase.pcm.length, 0) >= (REFINE_BLOCK_MS * RATE * 2) / 1000) closeBlock();
+    };
+
+    const closeBlock = () => {
+      if (block.length) blocks.push(block);
+      block = [];
+      if (!live) refineBlocks();
+    };
+
+    const refineBlocks = () => {
+      if (blocks.length) released = true;
+      blocks.splice(0).forEach(refineBlock);
     };
 
     // Replaces the text of a block: the first phrase gets the refined text, the others become empty.
-    const refineBlock = () => {
-      if (!block.length || !refine) return;
-      const phrases = block;
-      block = [];
+    const refineBlock = (phrases) => {
+      if (!refine) return;
       const refined = refine(buildWav(Buffer.concat(phrases.map((phrase) => phrase.pcm))), lang);
       track(phrases[0].id, (async () => {
         const [result, ...drafts] = await Promise.allSettled([refined, ...phrases.map((phrase) => phrase.text)]);
@@ -197,9 +213,17 @@ export class DictationManager {
       })());
     };
 
+    const finishLive = async () => {
+      const text = await live.finish().catch(() => ''); // onError has reported the reason
+      live = null;
+      if (!text) refineBlocks();
+      else if (this.latest === pipeline) this.emit('dict:final', { id: 0, text });
+    };
+
     const finish = async () => {
       flush();
-      refineBlock();
+      closeBlock();
+      if (live) track(0, finishLive());
       while (jobs.size) await Promise.all(jobs);
     };
 
@@ -208,6 +232,7 @@ export class DictationManager {
       while (leftover.length >= FRAME_BYTES) {
         const frame = leftover.subarray(0, FRAME_BYTES);
         leftover = leftover.subarray(FRAME_BYTES);
+        live?.push(frame);
 
         let sum = 0;
         for (let i = 0; i < FRAME_BYTES; i += 2) {
@@ -252,6 +277,15 @@ export class DictationManager {
     };
 
     pipeline = { ingest, finish };
+    live = this.getLive()?.({
+      onText: (text) => { if (live && this.latest === pipeline) this.emit('dict:interim', { id: 0, text }); },
+      onError: (error) => {
+        live = null;
+        this.emit('dict:error', { message: `No live text, it comes after the recording. ${error.message || error}` });
+        refineBlocks();
+      },
+    }) || null;
+    hadLive = !!live;
     return pipeline;
   }
 

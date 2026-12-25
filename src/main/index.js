@@ -73,6 +73,8 @@ import { kbAll, kbVisible, kbGet, kbSave, kbPatch, kbRemove, kbSearch, kbCollect
 import { ensureService, transcribe, stopService, sttStatus, watchExistingService, isLocalSttUrl } from './stt.js';
 import { RemoteDictationStreams } from './remote-dictation.js';
 import { createCodexTranscriber } from './codex-stt.js';
+import { createLiveTranscriber } from './live-stt.js';
+import { openSpeechPeer } from './speech-peer.js';
 import {
   acknowledgeRemoteEvents,
   appendRemoteEvent,
@@ -1750,10 +1752,13 @@ async function switchProjectEngine({
 const codexTranscribe = createCodexTranscriber(codex);
 const dictationRefiner = () => (getDictationEngine() === 'whisper' ? null : codexTranscribe);
 const dictationUsesWhisper = () => getDictationEngine() !== 'openai';
+const liveTranscribe = createLiveTranscriber(codex, openSpeechPeer);
+const dictationLive = () => (dictationUsesWhisper() ? null : liveTranscribe);
 
 const remoteDictation = new RemoteDictationStreams({
   getRefiner: dictationRefiner,
   useWhisper: dictationUsesWhisper,
+  getLive: dictationLive,
   ensureReady: async () => { if (dictationUsesWhisper()) await ensureService(); },
   transcribe: (wav, lang) => transcribe(wav, lang),
 });
@@ -4103,6 +4108,7 @@ const dictation = new DictationManager({
   emit: (channel, payload) => win?.webContents.send(channel, payload),
   getRefiner: dictationRefiner,
   useWhisper: dictationUsesWhisper,
+  getLive: dictationLive,
 });
 ipcMain.handle('dict:engine:get', () => getDictationEngine());
 ipcMain.handle('dict:engine:set', (_e, engine) => {

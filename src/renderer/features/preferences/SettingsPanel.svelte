@@ -5,7 +5,7 @@
   import { pairingQrText } from './pairing-qr.js';
 
   const DICTATION_ENGINES = {
-    openai: { label: 'OpenAI', hint: 'Codex writes the text in blocks on the ChatGPT subscription. Whisper stays off.' },
+    openai: { label: 'OpenAI', hint: 'OpenAI writes the text live on the ChatGPT subscription. Whisper stays off.' },
     both: { label: 'Whisper + OpenAI', hint: 'Whisper shows the text live, then Codex replaces it with a more exact one.' },
     whisper: { label: 'Whisper', hint: 'The Whisper service only. No audio goes to OpenAI.' },
   };
