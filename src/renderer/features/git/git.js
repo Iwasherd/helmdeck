@@ -49,6 +49,7 @@ export async function refreshChanges(project) {
     gitChangedPaths = new Set();
     treeStore.changed = [];
     changesStore.folders = [];
+    changesStore.nested = false;
     return;
   }
 
@@ -62,6 +63,7 @@ export async function refreshChanges(project) {
   const grouped = groupChanges(entries, statMap);
   lastChangeEntries = entries;
   changesStore.folders = grouped.folders;
+  changesStore.nested = entries.some((e) => e.repo);
   changesStore.checked = [...commitChecked];
 
   sidePanel.changesCount = entries.length;

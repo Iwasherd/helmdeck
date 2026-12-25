@@ -59,4 +59,20 @@ describe('ChangesList', () => {
     await fireEvent.click(container.querySelector('.ch-folder .ch-box'));
     expect(onToggleFolder).toHaveBeenCalledWith(['src/a.js', 'src/b.js'], true);
   });
+
+  it('groups nested repositories, selects one as a whole and collapses it', async () => {
+    changesStore.folders = groupChanges([
+      { path: 'api/src/a.js', status: 'M', repo: 'api', branch: 'main' },
+      { path: 'web/b.js', status: 'M', repo: 'web', branch: 'dev' },
+    ]).folders;
+    const onToggleFolder = vi.fn();
+    const { container } = render(ChangesList, { props: { onToggleFolder } });
+    const headers = [...container.querySelectorAll('.ch-repo')];
+    expect(headers.map((h) => h.querySelector('.ch-repo-name').textContent)).toEqual(['api', 'web']);
+    expect(headers[1].querySelector('.ch-repo-branch').textContent).toBe('dev');
+    await fireEvent.click(headers[0].querySelector('.ch-box'));
+    expect(onToggleFolder).toHaveBeenCalledWith(['api/src/a.js'], true);
+    await fireEvent.click(headers[0].querySelector('.ch-repo-toggle'));
+    expect([...container.querySelectorAll('.ch-file .file')].map((f) => f.textContent)).toEqual(['b.js']);
+  });
 });

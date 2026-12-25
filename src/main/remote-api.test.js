@@ -6,7 +6,6 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   appendStoredFilesToPrompt,
-  parseRemoteGitStatus,
   prepareRemoteAttachments,
   REMOTE_FILE_CHUNK_BYTES,
   REMOTE_MAX_FILE_BYTES,
@@ -204,14 +203,6 @@ describe('remote API helpers', () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  });
-
-  it('parses changed and renamed files', () => {
-    expect(parseRemoteGitStatus(' M src/a.js\nR  old.js -> new.js\n?? note.md\n')).toEqual([
-      { status: 'M', path: 'src/a.js' },
-      { status: 'R', path: 'new.js', oldPath: 'old.js' },
-      { status: '??', path: 'note.md' },
-    ]);
   });
 
   it('stores non-image attachments and keeps images in memory', () => {

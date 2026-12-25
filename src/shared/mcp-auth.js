@@ -6,9 +6,10 @@ function cleanUrl(value) {
   return String(value || '').replace(/[),.;]+$/, '');
 }
 
-export function isInternalCodexBackendUrl(value) {
+function isInternalMcpUrl(value) {
   try {
     const url = new URL(cleanUrl(value));
+    if (/\/\.well-known\/(?:oauth-protected-resource|oauth-authorization-server|openid-configuration)(?:\/|$)/i.test(url.pathname)) return true;
     return url.hostname.toLowerCase() === 'chatgpt.com'
       && /^\/backend-api\/codex(?:\/|$)/i.test(url.pathname);
   } catch {
@@ -21,7 +22,7 @@ export function mcpAuthUrlFromStderr(value) {
   const contextSignalsAuth = AUTH_CONTEXT.test(text);
   for (const match of text.matchAll(URL_PATTERN)) {
     const candidate = cleanUrl(match[0]);
-    if (isInternalCodexBackendUrl(candidate)) continue;
+    if (isInternalMcpUrl(candidate)) continue;
     try {
       const url = new URL(candidate);
       const urlSignalsAuth = AUTH_SIGNAL.test(`${url.hostname}${url.pathname}${url.search}${url.hash}`);
@@ -39,5 +40,5 @@ export function isInternalCodexAuthRecord(record) {
       || record.cls !== 'info'
       || typeof record.text !== 'string'
       || !/^🔑 MCP auth link\b/.test(record.text)) return false;
-  return [...record.text.matchAll(URL_PATTERN)].some((match) => isInternalCodexBackendUrl(match[0]));
+  return [...record.text.matchAll(URL_PATTERN)].some((match) => isInternalMcpUrl(match[0]));
 }

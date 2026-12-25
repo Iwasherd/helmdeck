@@ -45,6 +45,7 @@ import {
   remoteWorktreeOptions,
   remoteWorktreeProvisionPrompt,
 } from './remote-api.js';
+import { groupByCheckout, workspaceChanges, workspaceFileDiff } from './git-workspace.js';
 import { worktreeMeta, inspectWorktreeRules } from './worktree.js';
 import { createForgeMcp } from './forge-mcp.js';
 import {
@@ -3591,7 +3592,8 @@ async function runGit(dir, args) {
 
 // Per-file change statistics (added/removed) for treemap/heatmap
 ipcMain.handle('git:diffStat', async (_e, dir) => {
-  const run = async (args) => { const r = await runGit(dir, args); return r.ok ? r.out : ''; };
+  const changes = (await workspaceChanges(dir).catch(() => null)) || [];
+  const repos = [...new Set(changes.map((change) => change.repo || ''))];
   const map = new Map();
   const normalizeStatPath = (raw) => {
     const file = String(raw || '').trim();
@@ -3601,20 +3603,22 @@ ipcMain.handle('git:diffStat', async (_e, dir) => {
     const arrow = file.lastIndexOf(' => ');
     return arrow < 0 ? file : file.slice(arrow + 4);
   };
-  const parse = (out) => {
+  const parse = (out, prefix) => {
     for (const line of out.split('\n')) {
       const m = line.match(/^(\d+|-)\t(\d+|-)\t(.+)$/);
       if (!m) continue;
       const added = m[1] === '-' ? 0 : +m[1];
       const removed = m[2] === '-' ? 0 : +m[2];
-      const file = normalizeStatPath(m[3]);
+      const file = prefix + normalizeStatPath(m[3]);
       const e = map.get(file) || { added: 0, removed: 0 };
       e.added += added; e.removed += removed;
       map.set(file, e);
     }
   };
-  parse(await run(['diff', '--numstat']));
-  parse(await run(['diff', '--numstat', '--staged']));
+  await Promise.all(repos.flatMap((repo) => [[], ['--staged']].map(async (staged) => {
+    const result = await runGit(join(dir, repo), ['diff', '--numstat', ...staged]);
+    if (result.ok) parse(result.out, repo ? `${repo}/` : '');
+  })));
   return [...map.entries()].map(([file, v]) => ({ file, added: v.added, removed: v.removed }));
 });
 
@@ -3642,17 +3646,27 @@ ipcMain.handle('git:commit', async (_e, dir, message, stageAll) => {
 // Commit only the selected files
 ipcMain.handle('git:commitFiles', async (_e, dir, message, files) => {
   if (!files || !files.length) return { ok: false, out: 'No files selected' };
-  const add = await runGit(dir, ['add', '--', ...files]);
-  if (!add.ok) return add;
-  return runGit(dir, ['commit', '-m', message, '--', ...files]);
+  let groups;
+  try { groups = await groupByCheckout(dir, files); } catch (e) { return { ok: false, out: e.message, error: true }; }
+  const results = [];
+  for (const group of groups) {
+    const add = await runGit(group.cwd, ['add', '--', ...group.files]);
+    const result = add.ok ? await runGit(group.cwd, ['commit', '-m', message, '--', ...group.files]) : add;
+    results.push(group.prefix ? { ...result, out: `${group.prefix.slice(0, -1)}: ${result.out}` } : result);
+  }
+  const failed = results.some((result) => !result.ok);
+  return { ok: !failed, out: results.map((result) => result.out).join('\n\n'), ...(failed ? { error: true } : {}) };
 });
 
 // File rollback (like WebStorm): tracked → to HEAD, untracked → delete
 ipcMain.handle('git:revertFile', async (_e, dir, relPath) => {
-  const tracked = await runGit(dir, ['ls-files', '--error-unmatch', '--', relPath]);
+  let group;
+  try { [group] = await groupByCheckout(dir, [relPath]); } catch (e) { return { ok: false, out: e.message, error: true }; }
+  const { cwd, files: [file] } = group;
+  const tracked = await runGit(cwd, ['ls-files', '--error-unmatch', '--', file]);
   if (tracked.ok) {
-    await runGit(dir, ['restore', '--staged', '--', relPath]); // unstage if it was staged
-    return runGit(dir, ['checkout', 'HEAD', '--', relPath]);
+    await runGit(cwd, ['restore', '--staged', '--', file]); // unstage if it was staged
+    return runGit(cwd, ['checkout', 'HEAD', '--', file]);
   }
   try { rmSync(join(dir, relPath), { force: true }); return { ok: true, out: `removed ${relPath}` }; }
   catch (e) { return { ok: false, out: String(e.message || e), error: true }; }
@@ -3703,46 +3717,12 @@ ipcMain.handle('git:branch', async (_e, dir) => {
   }
 });
 
-// null — not a git repository; otherwise [{status, path, oldPath?}]
-ipcMain.handle('git:status', async (_e, dir) => {
-  try {
-    const { stdout } = await exec('git', ['status', '--porcelain'], { cwd: dir, maxBuffer: 10_000_000 });
-    return stdout
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => {
-        const status = line.slice(0, 2).trim() || '??';
-        const rawPath = line.slice(3);
-        const rename = rawPath.match(/^(.*) -> (.*)$/);
-        let path = rename ? rename[2] : rawPath;
-        let oldPath = rename ? rename[1] : '';
-        if (path.startsWith('"') && path.endsWith('"')) path = path.slice(1, -1);
-        if (oldPath.startsWith('"') && oldPath.endsWith('"')) oldPath = oldPath.slice(1, -1);
-        return oldPath ? { status, path, oldPath } : { status, path };
-      });
-  } catch {
-    return null;
-  }
-});
+// null — no git repository here or one level down; otherwise [{status, path, oldPath?, repo?, branch?}]
+ipcMain.handle('git:status', (_e, dir) => workspaceChanges(dir).catch(() => null));
 
-ipcMain.handle('git:diff', async (_e, dir, file, opts = {}) => {
-  const run = (args) =>
-    exec('git', args, { cwd: dir, maxBuffer: 10_000_000 })
-      .then((r) => r.stdout)
-      // git diff --no-index exits with code 1 if the files differ
-      .catch((err) => (typeof err.stdout === 'string' ? err.stdout : ''));
-
-  const paths = file ? [opts?.oldPath, file].filter(Boolean) : [];
-  const args = file ? ['diff', 'HEAD', '--find-renames', '--find-copies', '--', ...paths] : ['diff', 'HEAD'];
-  let out = await run(args);
-  const status = String(opts?.status || '');
-  const isUntracked = status === '??' || status[0] === 'U';
-  if (!out.trim() && file && isUntracked) {
-    // untracked file: show it entirely as added
-    out = await run(['diff', '--no-index', '--', '/dev/null', file]);
-  }
-  return out;
-});
+ipcMain.handle('git:diff', async (_e, dir, file, opts = {}) => (
+  file ? workspaceFileDiff(dir, file, opts) : exec('git', ['diff', 'HEAD'], { cwd: dir, maxBuffer: 10_000_000 }).then((r) => r.stdout, () => '')
+));
 
 ipcMain.handle('git:semanticDiff', async (_e, projectId, opts = {}) => {
   const project = projectById(projectId);

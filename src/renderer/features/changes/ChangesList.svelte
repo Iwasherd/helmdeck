@@ -12,6 +12,18 @@
   } = $props();
 
   const has = (p) => changesStore.checked.includes(p);
+  let collapsed = $state({}); // repo → hidden
+  // Changes of a plain project folder are grouped by the checkout that owns them.
+  const repos = $derived.by(() => {
+    const byRepo = new Map();
+    for (const f of changesStore.folders) {
+      const repo = f.repo || '';
+      if (!byRepo.has(repo)) byRepo.set(repo, { repo, branch: f.branch || '', folders: [], items: [] });
+      byRepo.get(repo).folders.push(f);
+      byRepo.get(repo).items.push(...f.items);
+    }
+    return [...byRepo.values()];
+  });
   // indeterminate can only be set from JS (there is no HTML attribute), via an action.
   function indet(node, v) { node.indeterminate = v; return { update(x) { node.indeterminate = x; } }; }
 </script>
@@ -20,7 +32,22 @@
   {#if !changesStore.folders.length}
     <li class="empty">No changes</li>
   {:else}
-    {#each changesStore.folders as f (f.folder)}
+    {#each repos as r (r.repo)}
+      {#if r.repo}
+        {@const allOn = r.items.every((it) => has(it.path))}
+        {@const someOn = r.items.some((it) => has(it.path))}
+        <li class="ch-repo">
+          <input type="checkbox" class="ch-box" checked={allOn} use:indet={!allOn && someOn} aria-label={`Select all files in ${r.repo}`}
+                 onclick={(e) => onToggleFolder(r.items.map((it) => it.path), e.currentTarget.checked)} />
+          <button class="ch-repo-toggle" aria-expanded={!collapsed[r.repo]} onclick={() => { collapsed[r.repo] = !collapsed[r.repo]; }}>
+            <span class={collapsed[r.repo] ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'}></span>
+            <span class="ch-repo-name">{r.repo}</span>
+            <span class="ch-repo-branch" title={r.branch}>{r.branch}</span>
+            <span class="ch-repo-count">{r.items.length}</span>
+          </button>
+        </li>
+      {/if}
+      {#each collapsed[r.repo] ? [] : r.folders as f (f.folder)}
       {#if f.showHeader}
         {@const allOn = f.items.every((it) => has(it.path))}
         {@const someOn = f.items.some((it) => has(it.path))}
@@ -47,6 +74,7 @@
             </span>
           {/if}
         </li>
+      {/each}
       {/each}
     {/each}
   {/if}

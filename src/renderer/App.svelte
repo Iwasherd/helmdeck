@@ -253,9 +253,9 @@
 
   <div id="changes-view" hidden={sidePanel.tab !== 'changes'}>
     <div id="git-toolbar">
-      <button id="git-pull" title="git pull" disabled={changesStore.gitBusy} onclick={() => runUiAction('git:pull')}><span class="i-lucide-arrow-down-to-line"></span> Pull</button>
-      <button id="git-push" title="git push" disabled={changesStore.gitBusy} onclick={() => runUiAction('git:push')}><span class="i-lucide-arrow-up-from-line"></span> Push</button>
-      <button id="git-branch-btn" title="Checkout branch" disabled={changesStore.gitBusy} onclick={(e) => runUiAction('git:branch', e)}><span class="i-lucide-git-branch"></span> Branch</button>
+      <button id="git-pull" hidden={changesStore.nested} title="git pull" disabled={changesStore.gitBusy} onclick={() => runUiAction('git:pull')}><span class="i-lucide-arrow-down-to-line"></span> Pull</button>
+      <button id="git-push" hidden={changesStore.nested} title="git push" disabled={changesStore.gitBusy} onclick={() => runUiAction('git:push')}><span class="i-lucide-arrow-up-from-line"></span> Push</button>
+      <button id="git-branch-btn" hidden={changesStore.nested} title="Checkout branch" disabled={changesStore.gitBusy} onclick={(e) => runUiAction('git:branch', e)}><span class="i-lucide-git-branch"></span> Branch</button>
       <button id="git-summary" title="Summarize changes with diagrams" disabled={changesStore.gitBusy} onclick={() => runUiAction('git:summary')}><span class="i-lucide-bar-chart-3"></span></button>
       <button id="git-changemap" title="Change map (treemap / heatmap)" disabled={changesStore.gitBusy} onclick={() => runUiAction('git:changemap')}><span class="i-lucide-layout-grid"></span></button>
       <button id="changes-refresh" title="Refresh" disabled={changesStore.gitBusy} onclick={() => runUiAction('git:refresh')}><span class="i-lucide-refresh-cw"></span></button>

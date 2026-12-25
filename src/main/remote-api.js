@@ -15,6 +15,7 @@ import {
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
+import { workspaceChanges, workspaceFileDiff } from './git-workspace.js';
 
 const exec = promisify(execFile);
 
@@ -313,42 +314,9 @@ export function remoteReadFile(rootPath, relativePath, excludes = []) {
   return { content: data.toString('utf8'), size: stat.size };
 }
 
-export function parseRemoteGitStatus(text) {
-  return String(text || '')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
-      const status = line.slice(0, 2).trim() || '??';
-      const rawPath = line.slice(3);
-      const rename = rawPath.match(/^(.*) -> (.*)$/);
-      const clean = (value) => {
-        const path = String(value || '');
-        return path.startsWith('"') && path.endsWith('"') ? path.slice(1, -1) : path;
-      };
-      const path = clean(rename ? rename[2] : rawPath);
-      const oldPath = clean(rename ? rename[1] : '');
-      return oldPath ? { status, path, oldPath } : { status, path };
-    });
-}
-
 export async function remoteGitStatus(rootPath) {
-  try {
-    const result = await exec('git', ['status', '--porcelain'], {
-      cwd: resolve(rootPath),
-      maxBuffer: 10_000_000,
-    });
-    return { isRepo: true, changes: parseRemoteGitStatus(result.stdout) };
-  } catch {
-    return { isRepo: false, changes: [] };
-  }
-}
-
-async function gitDiff(rootPath, args) {
-  try {
-    return (await exec('git', args, { cwd: resolve(rootPath), maxBuffer: 10_000_000 })).stdout;
-  } catch (error) {
-    return typeof error?.stdout === 'string' ? error.stdout : '';
-  }
+  const changes = await workspaceChanges(rootPath).catch(() => null);
+  return { isRepo: changes !== null, changes: changes || [] };
 }
 
 export async function remoteGitDiff(rootPath, relativePath, { status = '', oldPath = '' } = {}) {
@@ -356,11 +324,7 @@ export async function remoteGitDiff(rootPath, relativePath, { status = '', oldPa
   const old = oldPath
     ? projectRelative(rootPath, remotePathInProject(rootPath, oldPath))
     : '';
-  const paths = [old, path].filter(Boolean);
-  let diff = await gitDiff(rootPath, ['diff', 'HEAD', '--find-renames', '--find-copies', '--', ...paths]);
-  if (!diff.trim() && (status === '??' || status.startsWith('U'))) {
-    diff = await gitDiff(rootPath, ['diff', '--no-index', '--', '/dev/null', path]);
-  }
+  const diff = await workspaceFileDiff(rootPath, path, { status, oldPath: old });
   return { path, oldPath: old || null, status, diff };
 }
 

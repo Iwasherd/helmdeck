@@ -36,6 +36,7 @@
         <button title="Open in editor" onclick={onOpen}>Open</button>
         <button title="Close (Esc)" onclick={close}>✕</button>
       </div>
+      {#if diffModal.semanticAvailable}
       <SemanticReview
         review={diffModal.semanticReview}
         file={diffModal.semanticFile}
@@ -49,6 +50,7 @@
         bind:open={diffModal.semanticOpen}
         label="File semantics"
         onRefresh={onRefreshSemantic} />
+      {/if}
       <div id="diff-modal-body">
         {#if diffModal.loading}
           <div class="diffm-loading">Loading diff…</div>

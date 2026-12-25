@@ -58,4 +58,18 @@ describe('groupChanges', () => {
     const g = groupChanges([]);
     expect(g).toMatchObject({ count: 0, totalAdd: 0, totalDel: 0, folders: [] });
   });
+
+  it('keeps the folders of each nested repository together', () => {
+    const g = groupChanges([
+      { path: 'air/src/a.js', status: 'M', repo: 'air', branch: 'main' },
+      { path: 'air-infra/main.tf', status: 'M', repo: 'air-infra', branch: 'dev' },
+      { path: 'air/readme', status: '??', repo: 'air', branch: 'main' },
+      { path: 'air/docs/', status: '??', repo: 'air', branch: 'main' },
+    ]);
+    expect(g.folders.map((f) => [f.repo, f.branch, f.label, f.showHeader, f.items.map((i) => i.name)])).toEqual([
+      ['air', 'main', '(root)', true, ['readme', 'docs/']],
+      ['air', 'main', 'src', true, ['a.js']],
+      ['air-infra', 'dev', '(root)', false, ['main.tf']],
+    ]);
+  });
 });

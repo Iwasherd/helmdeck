@@ -30,7 +30,7 @@ export async function openDiffModal(project, changeOrPath, status) {
   diffModalCtx = { project, relPath, change, parsed: null };
   Object.assign(diffModal, {
     relPath, status: change.letter || change.status || 'M', add: 0, del: 0, hunks: [], empty: false, loading: true, open: true,
-    semanticOpen: true, semanticLoading: true, semanticError: '', semanticReview: null, semanticFile: null, semanticEngine: '', semanticKnowledgeSources: [],
+    semanticAvailable: !change.repo, semanticOpen: true, semanticLoading: true, semanticError: '', semanticReview: null, semanticFile: null, semanticEngine: '', semanticKnowledgeSources: [],
     semanticStale: false, semanticStaleReasons: [], semanticStartedAt: Date.now(),
   });
   void reloadSemanticReview();
@@ -38,7 +38,7 @@ export async function openDiffModal(project, changeOrPath, status) {
 }
 
 async function reloadSemanticReview(refresh = false) {
-  if (!diffModalCtx) return;
+  if (!diffModalCtx || !diffModal.semanticAvailable) return;
   const context = diffModalCtx;
   const { project, relPath } = context;
   Object.assign(diffModal, {
