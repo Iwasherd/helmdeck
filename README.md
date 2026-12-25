@@ -13,7 +13,7 @@ through an end-to-end encrypted relay, so you can follow and steer your agents f
 | --- | --- |
 | Agent sessions | One Claude Code, Codex, Grok or Google AI session per project, with streaming chat, tool cards, permission prompts, model and effort picker, usage and rate-limit tracking. |
 | Rich chat | Markdown, syntax highlighting, inline Mermaid diagrams, and interactive HTML widgets that run in an isolated frame. |
-| Task board | The agent collects tasks with steps and a summary; the desktop and the phone app show the board, keep one conversation per task, and pin the current one. |
+| Task board | The agent collects tasks with steps and a summary; the desktop and the phone app show the board, keep one conversation per task, and pin the current one. Buttons in a task send prepared prompts: the ones the agent offers for the step and your own. |
 | Git and review | Branch picker, worktrees per task, diff viewer, semantic diff review, branch briefings. |
 | Merge requests and CI | GitHub and GitLab PR/MR lists, review threads, pipelines and job logs, exposed to the agent as MCP tools. |
 | Tickets | Assigned tickets from the project tracker, with one-click ticket worktrees. |

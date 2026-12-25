@@ -58,6 +58,37 @@ describe('task board', () => {
     expect(tasks()).toEqual([expect.objectContaining({ id, title: 'New', summary: 'two', step: 1, state: 'done' })]);
   });
 
+  it('offers the actions of the current step and a draft message when there are none', () => {
+    const actions = [
+      { step: 2, label: 'Message to Anna', prompt: 'Draft a message to Anna' },
+      { label: 'Any step', prompt: 'Check it' },
+      { step: 1, label: 'No text' },
+    ];
+    publish([{ key: 'A-1', steps: ['Plan', 'Hand over'], actions }, { key: 'A-2' }]);
+    const labels = () => tasks().map((task) => task.actions.map((action) => action.label));
+    expect(labels()).toEqual([['Any step'], ['Draft a message']]);
+    board.update(P, tasks()[0].id, { step: 1 });
+    expect(labels()[0]).toEqual(['Message to Anna', 'Any step']);
+    publish([{ key: 'A-1', summary: 'New fact' }]);
+    expect(labels()[0]).toEqual(['Message to Anna', 'Any step']);
+    publish([{ key: 'A-1', steps: ['Plan', 'Build', 'Hand over'] }]);
+    expect(labels()[0]).toEqual(['Draft a message']);
+  });
+
+  it('keeps the prompts of the user next to the tasks', () => {
+    publish([{ key: 'A-1' }]);
+    const [{ id }] = board.savePrompt(P, { label: 'Status', prompt: 'Write a status' }).prompts;
+    board.savePrompt(P, { id, label: 'Status', prompt: 'Write a short status' });
+    publish([{ key: 'A-2' }]);
+    const restored = createTaskBoard(dir);
+    expect(restored.snapshot(P)).toMatchObject({
+      tasks: [{ key: 'A-1' }, { key: 'A-2' }],
+      prompts: [{ id, label: 'Status', prompt: 'Write a short status' }],
+    });
+    expect(() => restored.savePrompt(P, { label: 'Empty', prompt: ' ' })).toThrow('needs a name');
+    expect(restored.removePrompt(P, id)).toMatchObject({ tasks: [{}, {}], prompts: [] });
+  });
+
   it('keeps one pinned task and unpins a finished one', () => {
     publish([{ key: 'A-1' }, { key: 'A-2' }]);
     const [a, b] = tasks();

@@ -23,5 +23,10 @@
       {copied ? 'Copied' : 'Copy'}
     </button>
   </div>
-  <pre class="!m-0 !rounded-none !border-0"><code class="hljs {lang ? `language-${lang}` : ''}">{@html html}</code></pre>
+  {#if lang === 'message'}
+    <!-- A text for a person, not code: it wraps and uses the normal font. -->
+    <div class="whitespace-pre-wrap break-words px-3 py-2.5">{text.trim()}</div>
+  {:else}
+    <pre class="!m-0 !rounded-none !border-0"><code class="hljs {lang ? `language-${lang}` : ''}">{@html html}</code></pre>
+  {/if}
 </div>

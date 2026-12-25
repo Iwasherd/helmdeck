@@ -12,7 +12,7 @@
 <Modal open={editorStore.open} title={editorStore.title} width="max-w-xl" onClose={closeEditor}>
   <div class="flex flex-col gap-2">
     <input class={field} bind:value={editorStore.name} placeholder={editorStore.namePlaceholder} use:autofocus />
-    <input class={field} bind:value={editorStore.desc} placeholder={editorStore.descPlaceholder} />
+    {#if editorStore.descPlaceholder}<input class={field} bind:value={editorStore.desc} placeholder={editorStore.descPlaceholder} />{/if}
     <textarea class="{field} resize-y font-mono leading-relaxed" rows={editorStore.bodyRows} bind:value={editorStore.body} placeholder={editorStore.bodyPlaceholder}></textarea>
   </div>
   {#snippet actions()}

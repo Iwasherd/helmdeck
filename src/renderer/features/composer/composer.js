@@ -319,7 +319,7 @@ export async function send(textOverride, opts = {}) {
   const item = captureRequest(textOverride, opts);
   if (!item) return false;
   item.projectId = projectId;
-  if (textOverride == null) {
+  if (textOverride == null || opts.inTask) {
     item.taskId = taskForSend(projectId);
     if (!item.taskId) item.topic = topicForSend(projectId);
   }

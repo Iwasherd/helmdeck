@@ -79,7 +79,7 @@ export function renderMarkdown(el, text) {
   // highlight code blocks (except mermaid — drawn as a diagram)
   if (typeof hljs !== 'undefined') {
     el.querySelectorAll('pre code').forEach((block) => {
-      if (block.classList.contains('language-mermaid')) return;
+      if (block.matches('.language-mermaid, .language-message')) return;
       try { hljs.highlightElement(block); } catch { /* unknown language */ }
     });
   }

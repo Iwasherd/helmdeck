@@ -7,6 +7,7 @@ import { send } from '../composer/composer.js';
 import * as store from './task-board.svelte.js';
 import TaskList from './TaskList.svelte';
 import TaskHeader from './TaskHeader.svelte';
+import { editorStore, saveEditor } from '../../shared/ui/editor.svelte.js';
 
 const task = (patch = {}) => ({
   id: 't1', key: 'ABC-1', title: 'Bank filter', url: '', summary: 'The API is ready.',
@@ -82,6 +83,31 @@ describe('desktop task board', () => {
     composerStore.text = 'Hello';
     await send();
     expect(deck.sendMessage).toHaveBeenLastCalledWith('p1', 'Hello');
+  });
+
+  it('sends an action and an own prompt in the open task and keeps the draft', async () => {
+    changed('p1', { ...board, tasks: [task({ actions: [{ label: 'Message to Anna', prompt: 'Draft it' }] })], prompts: [{ id: 'q1', label: 'Status', prompt: 'Write a status' }] });
+    store.showTask('t1');
+    render(TaskHeader);
+    composerStore.text = 'My draft';
+    for (const [label, prompt] of [['Message to Anna', 'Draft it'], ['Status', 'Write a status']]) {
+      sessionState('p1').busy = false;
+      await fireEvent.click(screen.getByText(label));
+      await vi.waitFor(() => expect(deck.sendMessage).toHaveBeenLastCalledWith('p1', prompt, expect.objectContaining({ taskId: 't1', text: prompt })));
+    }
+    expect(composerStore.text).toBe('My draft');
+    composerStore.text = '';
+  });
+
+  it('saves a new prompt from the dialog', async () => {
+    bridge.saveBoardPrompt = vi.fn(async (_project, prompt) => ({ ...board, prompts: [{ ...prompt, id: 'q1' }] }));
+    store.showTask('t1');
+    render(TaskHeader);
+    await fireEvent.click(screen.getByText('Prompt'));
+    Object.assign(editorStore, { name: 'Status', body: 'Write a status' });
+    saveEditor();
+    expect(await screen.findByText('Status')).toBeTruthy();
+    expect(bridge.saveBoardPrompt).toHaveBeenCalledWith('p1', { id: undefined, label: 'Status', prompt: 'Write a status' });
   });
 
   it('shows the live answer only in its own task and pending cards in every task', () => {

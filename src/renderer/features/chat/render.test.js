@@ -119,4 +119,14 @@ describe('chat render edit preview', () => {
     expect(el.querySelector('.tdl.del .diff-code').textContent).toBe('old');
     expect(el.querySelector('.tdl.add .diff-code').textContent).toBe('new');
   });
+
+  it('shows a drafted message as wrapped text and other fences as code', () => {
+    const html = '<pre><code class="language-message">Hello Anna,\n&lt;b&gt;beta&lt;/b&gt; is ready.\n</code></pre><pre><code class="language-js">run()</code></pre>';
+    globalThis.marked = { parse: () => html };
+    const el = document.createElement('div');
+    renderMarkdown(el, '```message\nHello Anna,\n<b>beta</b> is ready.\n```\n\n```js\nrun()\n```');
+    expect(el.querySelector('.whitespace-pre-wrap').textContent).toBe('Hello Anna,\n<b>beta</b> is ready.');
+    expect(el.querySelectorAll('pre')).toHaveLength(1);
+    delete globalThis.marked;
+  });
 });

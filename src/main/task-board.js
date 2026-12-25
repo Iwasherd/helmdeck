@@ -11,6 +11,9 @@ const PROJECT_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const DEFAULT_STEPS = ['Analyze', 'Do', 'Check', 'Close'];
 const MAX_TASKS = 200;
 const MAX_STEPS = 8;
+const MAX_ACTIONS = 12;
+const MAX_PROMPTS = 30;
+const MAX_PROMPT_CHARS = 4000;
 const MAX_MESSAGES = 200;
 const MAX_MESSAGE_CHARS = 64 * 1024;
 
@@ -22,10 +25,32 @@ function cleanSteps(value) {
   return steps.length ? steps : null;
 }
 
+// Shown while the agent gave no action for the current step.
+const DEFAULT_ACTION = {
+  label: 'Draft a message',
+  prompt: 'Draft a message to the person I need for the current step of this task. Use what is known so far and the language I normally use with this person. Put only the message text in one ```message block, so that I can copy it. Do not send it.',
+};
+
+function cleanPrompt(value) {
+  const label = line(value?.label, 40);
+  const prompt = String(value?.prompt ?? '').trim().slice(0, MAX_PROMPT_CHARS);
+  return label && prompt ? { label, prompt } : null;
+}
+
+// Prompts the agent prepared for this task. `step` is the number of the step they belong to.
+function cleanActions(value) {
+  return (Array.isArray(value) ? value : []).slice(0, MAX_ACTIONS).flatMap((row) => {
+    const action = cleanPrompt(row);
+    return action ? [{ ...action, step: Math.trunc(Number(row.step)) || 0 }] : [];
+  });
+}
+
 const clampStep = (value, steps) => Math.min(Math.max(Math.trunc(Number(value)) || 0, 0), steps.length - 1);
 
-function publicTask({ messages, ...task }) {
-  return { ...task, messageCount: messages.length };
+function publicTask({ messages, actions = [], ...task }) {
+  const current = actions.filter(({ step }) => !step || step === task.step + 1)
+    .map(({ label, prompt }) => ({ label, prompt }));
+  return { ...task, actions: current.length ? current : [DEFAULT_ACTION], messageCount: messages.length };
 }
 
 export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
@@ -37,26 +62,31 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
     return join(baseDir, `${projectId}.json`);
   }
 
-  function board(projectId) {
+  function load(projectId) {
     const path = file(projectId);
     if (!boards.has(projectId)) {
-      let tasks = [];
+      let saved = {};
       try {
-        tasks = JSON.parse(readFileSync(path, 'utf8')).tasks;
+        saved = JSON.parse(readFileSync(path, 'utf8'));
       } catch (error) {
         // An unreadable board must not be replaced by an empty one.
         if (error?.code !== 'ENOENT') throw error;
       }
-      boards.set(projectId, Array.isArray(tasks) ? tasks : []);
+      boards.set(projectId, {
+        tasks: Array.isArray(saved.tasks) ? saved.tasks : [],
+        prompts: Array.isArray(saved.prompts) ? saved.prompts : [],
+      });
     }
     return boards.get(projectId);
   }
 
-  function save(projectId, tasks) {
-    boards.set(projectId, tasks);
+  const board = (projectId) => load(projectId).tasks;
+
+  function save(projectId, tasks, prompts = load(projectId).prompts) {
+    boards.set(projectId, { tasks, prompts });
     const path = file(projectId);
     mkdirSync(baseDir, { recursive: true, mode: 0o700 });
-    writeFileSync(`${path}.tmp`, JSON.stringify({ tasks }, null, 2), { mode: 0o600 });
+    writeFileSync(`${path}.tmp`, JSON.stringify({ tasks, prompts }, null, 2), { mode: 0o600 });
     renameSync(`${path}.tmp`, path);
     onChange(projectId, snapshot(projectId));
   }
@@ -68,7 +98,8 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
   }
 
   function snapshot(projectId) {
-    return { tasks: board(projectId).map(publicTask), currentTaskId: turns.get(projectId) || '' };
+    const { tasks, prompts } = load(projectId);
+    return { tasks: tasks.map(publicTask), prompts, currentTaskId: turns.get(projectId) || '' };
   }
 
   function publish(projectId, rows) {
@@ -97,6 +128,9 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
         url: webUrl(row.url) || old?.url || '',
         summary: String(row.summary ?? '').trim().slice(0, 4000) || old?.summary || '',
         steps,
+        // Actions belong to step numbers, so they do not survive a new list of steps.
+        actions: Array.isArray(row.actions) ? cleanActions(row.actions)
+          : (old && steps.join('\n') === old.steps.join('\n') ? old.actions || [] : []),
         updatedAt: now,
       };
       task.step = clampStep(task.step, steps);
@@ -143,6 +177,25 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
       find(projectId, taskId);
       if (turns.get(projectId) === taskId) turns.delete(projectId);
       save(projectId, board(projectId).filter((task) => task.id !== taskId));
+      return snapshot(projectId);
+    },
+
+    // Prompts of the user, offered in every task of the project.
+    savePrompt(projectId, value) {
+      const prompt = cleanPrompt(value);
+      if (!prompt) throw new Error('A prompt needs a name and a text');
+      const { tasks, prompts } = load(projectId);
+      const exists = prompts.some((item) => item.id === value.id);
+      if (!exists && prompts.length >= MAX_PROMPTS) throw new Error(`A project can have ${MAX_PROMPTS} prompts`);
+      save(projectId, tasks, exists
+        ? prompts.map((item) => (item.id === value.id ? { id: item.id, ...prompt } : item))
+        : [...prompts, { id: randomBytes(6).toString('hex'), ...prompt }]);
+      return snapshot(projectId);
+    },
+
+    removePrompt(projectId, promptId) {
+      const { tasks, prompts } = load(projectId);
+      save(projectId, tasks, prompts.filter((item) => item.id !== promptId));
       return snapshot(projectId);
     },
 

@@ -1,8 +1,10 @@
 <!-- State of the open task. It stays above the task conversation. -->
 <script>
-  import { boardStore, openTask, closeTask, updateTask, removeTask, taskLabel } from './task-board.svelte.js';
+  import { boardStore, openTask, closeTask, updateTask, removeTask, savePrompt, removePrompt, taskLabel } from './task-board.svelte.js';
   import { renderMarkdown } from '../chat/render.js';
+  import { send } from '../composer/composer.js';
   import { confirmModal } from '../../shared/ui/prompt.svelte.js';
+  import { openEditor } from '../../shared/ui/editor.svelte.js';
   import TaskSteps from './TaskSteps.svelte';
 
   const task = $derived(openTask());
@@ -12,6 +14,18 @@
   const detailsOpen = $derived(!!task && (picked.id === task.id ? picked.open : !task.messageCount));
 
   const change = (patch) => updateTask(task.id, patch);
+
+  function editPrompt(item) {
+    openEditor({
+      title: item ? 'Edit prompt' : 'New prompt',
+      entity: item && { name: item.label, body: item.prompt },
+      namePlaceholder: 'Button name (e.g. Message to Anna)',
+      bodyPlaceholder: 'What the agent must do in the open task',
+      bodyRows: 6,
+      onSave: ({ name, body }) => savePrompt({ id: item?.id, label: name, prompt: body }),
+      onDelete: () => removePrompt(item.id),
+    });
+  }
 
   function markdown(node, text) {
     renderMarkdown(node, text);
@@ -59,6 +73,22 @@
       </button>
     </div>
     <TaskSteps {task} labels />
+    {#if task.state !== 'done'}
+      <div class="th-actions" role="group" aria-label="Actions">
+        {#each task.actions || [] as action}
+          <button class="th-btn" title={action.prompt} onclick={() => send(action.prompt, { inTask: true })}>{action.label}</button>
+        {/each}
+        {#each boardStore.prompts as item (item.id)}
+          <span class="th-own">
+            <button class="th-btn" title={item.prompt} onclick={() => send(item.prompt, { inTask: true })}>{item.label}</button>
+            <button class="th-btn icon" title="Edit prompt" aria-label={`Edit prompt ${item.label}`} onclick={() => editPrompt(item)}>
+              <span class="i-lucide-pencil"></span>
+            </button>
+          </span>
+        {/each}
+        <button class="th-btn add" onclick={() => editPrompt(null)}><span class="i-lucide-plus"></span>Prompt</button>
+      </div>
+    {/if}
     {#if boardStore.error}<div class="th-error">{boardStore.error}</div>{/if}
     {#if task.summary}
       <button class="th-more" aria-expanded={detailsOpen} onclick={() => { picked = { id: task.id, open: !detailsOpen }; }}>
@@ -87,6 +117,13 @@
   .th-btn.icon span { width: 14px; height: 14px; }
   .th-btn.on { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
   .th-btn.primary { color: var(--accent-ink); background: var(--accent); border-color: transparent; }
+  .th-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .th-own { display: inline-flex; }
+  .th-own .th-btn:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+  .th-own .th-btn.icon { width: 26px; margin-left: -1px; color: var(--ink-3); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+  .th-own .th-btn.icon span { width: 12px; height: 12px; }
+  .th-btn.add { gap: 5px; color: var(--ink-3); background: none; border-style: dashed; }
+  .th-btn.add span { width: 12px; height: 12px; }
   .th-more { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; padding: 0; font: inherit; font-size: 12px; color: var(--ink-3); background: none; border: 0; cursor: pointer; }
   .th-more:hover { color: var(--ink); }
   .th-more span { width: 12px; height: 12px; }

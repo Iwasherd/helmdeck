@@ -3,7 +3,7 @@
 // mirrors them for the side panel and for the open task that takes the place of the chat.
 import deck from '../../shared/ipc/deck.js';
 
-const EMPTY = { tasks: [], currentTaskId: '' };
+const EMPTY = { tasks: [], prompts: [], currentTaskId: '' };
 
 export const boardStore = $state({
   projectId: null,
@@ -24,6 +24,7 @@ function applySnapshot(projectId, snapshot) {
   if (boardStore.projectId !== projectId || !Array.isArray(snapshot?.tasks)) return;
   const before = openTask()?.messageCount;
   boardStore.tasks = snapshot.tasks;
+  boardStore.prompts = snapshot.prompts || [];
   boardStore.currentTaskId = snapshot.currentTaskId || '';
   boardStore.error = '';
   const task = openTask();
@@ -77,6 +78,16 @@ export function updateTask(taskId, patch) {
 export function removeTask(taskId) {
   const { projectId } = boardStore;
   return run(projectId, () => deck.removeBoardTask(projectId, taskId));
+}
+
+export function savePrompt(prompt) {
+  const { projectId } = boardStore;
+  return run(projectId, () => deck.saveBoardPrompt(projectId, prompt));
+}
+
+export function removePrompt(promptId) {
+  const { projectId } = boardStore;
+  return run(projectId, () => deck.removeBoardPrompt(projectId, promptId));
 }
 
 // The task a message written right now belongs to (null in the project chat).

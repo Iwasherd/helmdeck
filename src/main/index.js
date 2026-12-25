@@ -1892,6 +1892,8 @@ const remoteHandlers = {
   'tasks.messages': async ({ projectId, taskId }) => ({ messages: taskBoard.messages(projectById(projectId).id, taskId) }),
   'tasks.update': async ({ projectId, taskId, patch }) => taskBoard.update(projectById(projectId).id, taskId, patch),
   'tasks.remove': async ({ projectId, taskId }) => taskBoard.remove(projectById(projectId).id, taskId),
+  'tasks.savePrompt': async ({ projectId, prompt }) => taskBoard.savePrompt(projectById(projectId).id, prompt),
+  'tasks.removePrompt': async ({ projectId, promptId }) => taskBoard.removePrompt(projectById(projectId).id, promptId),
   'chat.send': async ({ projectId, text, attachments = [], clientMessageId = '', force = false, taskId = '' }, { deviceId } = {}) => {
     const receiptKey = clientMessageId ? `${deviceId || 'unknown'}:${clientMessageId}` : '';
     if (receiptKey && remoteMessageReceipts.has(receiptKey)) {
@@ -3778,6 +3780,8 @@ ipcMain.handle('board:list', (_e, projectId) => taskBoard.snapshot(projectId));
 ipcMain.handle('board:messages', (_e, projectId, taskId) => taskBoard.messages(projectId, taskId));
 ipcMain.handle('board:update', (_e, projectId, taskId, patch) => taskBoard.update(projectId, taskId, patch));
 ipcMain.handle('board:remove', (_e, projectId, taskId) => taskBoard.remove(projectId, taskId));
+ipcMain.handle('board:savePrompt', (_e, projectId, prompt) => taskBoard.savePrompt(projectId, prompt));
+ipcMain.handle('board:removePrompt', (_e, projectId, promptId) => taskBoard.removePrompt(projectId, promptId));
 
 // Starts a desktop turn. `task` = { taskId, id, text } when the message was written in a task.
 function desktopTurnContent(projectId, content, task) {

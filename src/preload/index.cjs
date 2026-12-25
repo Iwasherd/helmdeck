@@ -163,6 +163,8 @@ contextBridge.exposeInMainWorld('deck', {
   boardMessages: (projectId, taskId) => ipcRenderer.invoke('board:messages', projectId, taskId),
   updateBoardTask: (projectId, taskId, patch) => ipcRenderer.invoke('board:update', projectId, taskId, patch),
   removeBoardTask: (projectId, taskId) => ipcRenderer.invoke('board:remove', projectId, taskId),
+  saveBoardPrompt: (projectId, prompt) => ipcRenderer.invoke('board:savePrompt', projectId, prompt),
+  removeBoardPrompt: (projectId, promptId) => ipcRenderer.invoke('board:removePrompt', projectId, promptId),
   onBoardChanged: (cb) => ipcRenderer.on('board:changed', (_e, projectId, snapshot) => cb(projectId, snapshot)),
   codexStatus: (projectId) => ipcRenderer.invoke('codex:status', projectId),
   interrupt: (projectId) => ipcRenderer.invoke('session:interrupt', projectId),
