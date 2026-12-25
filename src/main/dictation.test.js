@@ -61,3 +61,81 @@ describe('DictationManager voice gating', () => {
     expect(audioMs).toBeLessThanOrEqual(1600);
   });
 });
+
+describe('DictationManager refining', () => {
+  const pcm = (ms, amplitude) => {
+    const buf = Buffer.alloc(ms * 32);
+    for (let i = 0; i < buf.length / 2; i++) buf.writeInt16LE(Math.round(Math.sin(i / 8) * amplitude * 32767), i * 2);
+    return buf;
+  };
+  const phrase = (manager, ms = 1000) => {
+    manager.pushPcm16(pcm(ms, 0.3));
+    manager.pushPcm16(pcm(600, 0));
+  };
+  const setup = (refine, transcribe = async () => 'draft') => {
+    const events = [];
+    const texts = new Map();
+    const manager = new DictationManager({
+      emit: (channel, payload) => {
+        events.push({ channel, ...payload });
+        if (channel === 'dict:final') texts.set(payload.id, payload.text);
+      },
+      transcribe,
+      getRefiner: () => refine,
+    });
+    manager.start('ru', { capture: 'external' });
+    return { manager, events, text: () => [...texts.values()].filter(Boolean).join(' ') };
+  };
+
+  it('replaces the text of all phrases with the refined text before stop resolves', async () => {
+    const refine = vi.fn(async () => ' Exact text. ');
+    const { manager, events, text } = setup(refine);
+    phrase(manager);
+    phrase(manager);
+    await manager.stop();
+    expect(refine).toHaveBeenCalledTimes(1);
+    expect(refine.mock.calls[0][1]).toBe('ru');
+    expect(text()).toBe('Exact text.');
+    expect(events.filter((e) => e.channel === 'dict:pending').reduce((sum, e) => sum + e.delta, 0)).toBe(0);
+  });
+
+  it('refines a long recording in blocks while the user still speaks', async () => {
+    let block = 0;
+    const refine = vi.fn(async () => `block${++block}`);
+    const { manager, text } = setup(refine);
+    for (let i = 0; i < 5; i++) phrase(manager, 5000);
+    expect(refine).toHaveBeenCalledTimes(1);
+    await manager.stop();
+    expect(refine).toHaveBeenCalledTimes(2);
+    expect(text()).toBe('block1 block2');
+  });
+
+  it('keeps the draft and reports one error when refining fails', async () => {
+    const refine = vi.fn(async () => { throw new Error('usage limit reached'); });
+    const { manager, events, text } = setup(refine);
+    phrase(manager);
+    await manager.stop();
+    expect(text()).toBe('draft');
+    expect(events.filter((e) => e.channel === 'dict:error').map((e) => e.message))
+      .toEqual([expect.stringContaining('usage limit reached')]);
+  });
+
+  it('ignores refined text when the drafts show that nothing was said', async () => {
+    const { manager, text } = setup(async () => 'Thank you', async () => '');
+    phrase(manager);
+    await manager.stop();
+    expect(text()).toBe('');
+  });
+
+  it('drops late results of a previous recording', async () => {
+    let release;
+    const { manager, text } = setup(() => new Promise((resolve) => { release = resolve; }));
+    phrase(manager);
+    const finished = manager.stop();
+    await vi.waitFor(() => expect(text()).toBe('draft'));
+    manager.start('ru', { capture: 'external' });
+    release('old text');
+    await finished;
+    expect(text()).toBe('draft');
+  });
+});

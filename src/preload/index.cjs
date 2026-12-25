@@ -232,6 +232,8 @@ contextBridge.exposeInMainWorld('deck', {
   // Dictation (PipeWire on Linux, renderer Web Audio on macOS)
   dictStart: (lang) => ipcRenderer.invoke('dict:start', lang),
   dictStop: () => ipcRenderer.invoke('dict:stop'),
+  dictRefine: () => ipcRenderer.invoke('dict:refine:get'),
+  setDictRefine: (enabled) => ipcRenderer.invoke('dict:refine:set', enabled),
   dictAudio: (samples, sampleRate) => ipcRenderer.send('dict:audio', samples, sampleRate),
   onDictInterim: (cb) => ipcRenderer.on('dict:interim', (_e, p) => cb(p)),
   onDictFinal: (cb) => ipcRenderer.on('dict:final', (_e, p) => cb(p)),

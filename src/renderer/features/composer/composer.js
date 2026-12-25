@@ -297,6 +297,16 @@ export async function send(textOverride, opts = {}) {
     return false;
   }
   if (s.locked || s.sending) return false;
+  // Sending ends the dictation of this project and waits for its final text.
+  if (textOverride == null && projectId === dictProjectId && (dictActive || dictFinishing)) {
+    if (sendAfterDictation) return false;
+    sendAfterDictation = true;
+    try { await stopDictation(); } finally { sendAfterDictation = false; }
+    if (state.activeId !== projectId) {
+      addInfo(projectId, 'The dictated message was not sent because you left the project. It is in the draft.');
+      return false;
+    }
+  }
   const item = captureRequest(textOverride, opts);
   if (!item) return false;
   item.projectId = projectId;
@@ -311,7 +321,6 @@ export async function send(textOverride, opts = {}) {
     && !item.pastes.length
     && !item.rvText
   ) {
-    if (textOverride == null && dictActive && state.activeId === dictProjectId) stopDictation();
     setComposerSending(projectId, true);
     try {
       const status = await deck.codexStatus(projectId);
@@ -333,10 +342,6 @@ export async function send(textOverride, opts = {}) {
       setComposerSending(projectId, false);
     }
   }
-
-  // Sending ends dictation so its tail doesn't append into an empty field — but only when
-  // sending in the project that owns the recording (don't stop another project's dictation).
-  if (textOverride == null && dictActive && state.activeId === dictProjectId) stopDictation();
 
   if (s.queueDispatchingId || (!opts.immediate && (s.busy || s.requestQueue.length))) {
     enqueueRequest(projectId, item, { front: !!opts.immediate });
@@ -582,6 +587,9 @@ function handlePaste(e) {
 
 // --- Voice dictation (PipeWire in main on Linux, Web Audio in renderer on macOS) ---
 let dictActive = false;
+let dictFinishing = null; // promise: the recording ended, its last text is still on the way
+let sendAfterDictation = false;
+let dictRendered = ''; // the last text dictation wrote; differs from the composer after a manual edit
 let pendingSegments = 0;
 let dictBase = '';
 let dictParts = new Map(); // id -> { text }
@@ -637,6 +645,10 @@ function renderDictation() {
   const ids = [...dictParts.keys()].sort((a, b) => a - b);
   const spoken = ids.map((id) => dictParts.get(id).text).filter(Boolean).join(' ');
   const value = dictBase + (dictBase && spoken && !dictBase.endsWith(' ') ? ' ' : '') + spoken;
+  // After the recording the user may edit or send the text: late results must not replace that.
+  const current = dictProjectId && state.activeId !== dictProjectId ? sessionState(dictProjectId).draft : composerStore.text;
+  if (!dictActive && current !== dictRendered) return;
+  dictRendered = value;
   // Keep the transcript bound to the project dictation started in: if the user switched away
   // mid-recording, write into that project's saved draft instead of the visible composer.
   if (dictProjectId && state.activeId !== dictProjectId) { sessionState(dictProjectId).draft = value; return; }
@@ -650,7 +662,7 @@ function updateDictStatus() {
       ? `🎙 Dictating… (recognizing ${pendingSegments})`
       : '🎙 Dictating — text appears live. Ctrl+M or click to stop.');
   } else if (pendingSegments > 0) {
-    showSttStatus(`Finishing ${pendingSegments} segment(s)…`);
+    showSttStatus('Finishing the text…');
   } else {
     showSttStatus('');
     if (state.activeId === dictProjectId) $('input').focus();
@@ -660,6 +672,7 @@ function updateDictStatus() {
 async function startDictation() {
   if (dictActive) return;
   dictBase = composerStore.text ? composerStore.text.replace(/\s+$/, '') : '';
+  dictRendered = composerStore.text;
   dictProjectId = state.activeId; // bind this recording to the current project
   dictParts = new Map();
   dictActive = true;
@@ -680,12 +693,14 @@ async function startDictation() {
   }
 }
 
+// Resolves when the text of the recording is final.
 async function stopDictation() {
-  if (!dictActive) return;
+  if (!dictActive) return dictFinishing;
   dictActive = false;
   micBtn().classList.remove('recording');
-  await stopRendererMic();
-  await deck.dictStop();
+  const finishing = stopRendererMic().then(() => deck.dictStop());
+  dictFinishing = finishing;
+  try { await finishing; } finally { if (dictFinishing === finishing) dictFinishing = null; }
   updateDictStatus();
 }
 

@@ -284,6 +284,17 @@ export function removeProject(id) {
   scheduleStore();
 }
 
+// Dictation text is refined on the ChatGPT subscription unless the user turned it off.
+export function getDictationRefine() {
+  return ensureStore().dictationRefine !== false;
+}
+
+export function setDictationRefine(enabled) {
+  ensureStore().dictationRefine = !!enabled;
+  scheduleStore();
+  return !!enabled;
+}
+
 export function getWindowBounds() {
   return ensureStore().windowBounds || null;
 }

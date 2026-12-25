@@ -18,6 +18,9 @@ const INTERIM_EVERY_MS = 800;
 // with too little voiced audio and cut long silence before and after the speech.
 const MIN_VOICED_MS = 300;
 const PAD_FRAMES = 3;
+// The refiner gets blocks of whole phrases. Longer blocks give better context and cost less;
+// shorter blocks keep the wait after the recording short.
+const REFINE_BLOCK_MS = 20_000;
 
 export function float32ToPcm16(input, sourceRate = RATE) {
   let samples;
@@ -63,9 +66,12 @@ function buildWav(pcm) {
 }
 
 export class DictationManager {
-  constructor({ emit, transcribe = sttTranscribe }) {
+  constructor({ emit, transcribe = sttTranscribe, getRefiner = () => null }) {
     this.emit = emit; // (channel, payload)
     this.transcribe = transcribe;
+    // Returns a slower, more exact (wav, lang) => text, or null when it is turned off.
+    this.getRefiner = getRefiner;
+    this.latest = null; // the newest recording; late results of older ones are dropped
     this.proc = null;
     this.pipeline = null;
     this.externalCapture = false;
@@ -75,6 +81,7 @@ export class DictationManager {
     if (this.pipeline) return { capture: this.externalCapture ? 'renderer' : 'native' };
     const pipeline = this._createPipeline(lang);
     this.pipeline = pipeline;
+    this.latest = pipeline;
     this.externalCapture = capture === 'renderer' || capture === 'external';
     if (this.externalCapture) return { capture };
 
@@ -134,15 +141,60 @@ export class DictationManager {
       firstVoiced = -1; lastVoiced = -1; voicedMs = 0;
     };
 
+    let refine = this.getRefiner();
+    let block = []; // phrases that wait for the refiner: { id, pcm, text: Promise }
+    const jobs = new Set();
+
+    const emitFinal = (id, text) => {
+      if (this.latest === pipeline) this.emit('dict:final', { id, text });
+    };
+
+    const track = (id, work) => {
+      this.emit('dict:pending', { id, delta: 1 });
+      const job = work
+        .catch((e) => this.emit('dict:error', { message: String(e.message || e) }))
+        .finally(() => {
+          jobs.delete(job);
+          this.emit('dict:pending', { id, delta: -1 });
+        });
+      jobs.add(job);
+    };
+
     const flush = () => {
       if (!speech || segMs < MIN_SEGMENT_MS || voicedMs < MIN_VOICED_MS) return;
-      const wav = buildWav(voicedAudio());
+      const pcm = voicedAudio();
       const id = segId;
-      this.emit('dict:pending', { id, delta: 1 });
-      this.transcribe(wav, lang)
-        .then((t) => this.emit('dict:final', { id, text: (t || '').trim() }))
-        .catch((e) => this.emit('dict:error', { message: String(e.message || e) }))
-        .finally(() => this.emit('dict:pending', { id, delta: -1 }));
+      const text = this.transcribe(buildWav(pcm), lang).then((t) => (t || '').trim());
+      track(id, text.then((t) => emitFinal(id, t)));
+      if (!refine) return;
+      block.push({ id, pcm, text });
+      if (block.reduce((bytes, phrase) => bytes + phrase.pcm.length, 0) >= (REFINE_BLOCK_MS * RATE * 2) / 1000) refineBlock();
+    };
+
+    // Replaces the text of a block: the first phrase gets the refined text, the others become empty.
+    const refineBlock = () => {
+      if (!block.length || !refine) return;
+      const phrases = block;
+      block = [];
+      const refined = refine(buildWav(Buffer.concat(phrases.map((phrase) => phrase.pcm))), lang);
+      track(phrases[0].id, (async () => {
+        const [result, ...drafts] = await Promise.allSettled([refined, ...phrases.map((phrase) => phrase.text)]);
+        if (result.status === 'rejected') {
+          if (!refine) return; // reported once for the whole recording
+          refine = null;
+          throw new Error(`OpenAI did not refine the text, the Whisper text stays. ${result.reason?.message || result.reason}`);
+        }
+        const text = result.value.trim();
+        const nothingSaid = drafts.every((draft) => draft.status === 'fulfilled' && !draft.value);
+        if (!text || nothingSaid) return;
+        phrases.forEach((phrase, i) => emitFinal(phrase.id, i ? '' : text));
+      })());
+    };
+
+    const finish = async () => {
+      flush();
+      refineBlock();
+      while (jobs.size) await Promise.all(jobs);
     };
 
     const ingest = (buf) => {
@@ -193,16 +245,18 @@ export class DictationManager {
       }
     };
 
-    pipeline = { ingest, flush };
+    pipeline = { ingest, finish };
     return pipeline;
   }
 
+  // Resolves when the text of the whole recording is final.
   stop() {
-    if (!this.pipeline) return;
-    this.pipeline.flush();
+    if (!this.pipeline) return Promise.resolve();
+    const finished = this.pipeline.finish();
     if (this.proc) this.proc.kill('SIGTERM');
     this.proc = null;
     this.pipeline = null;
     this.externalCapture = false;
+    return finished;
   }
 }

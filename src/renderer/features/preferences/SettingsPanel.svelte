@@ -14,6 +14,7 @@
     audit: [],
   };
 
+  let dictRefine = $state(true);
   let remote = $state({ ...EMPTY_REMOTE });
   let relay = $state({ url: '', connected: false, sessions: [] });
   let localRelay = $state({ running: false, urls: [] });
@@ -96,6 +97,7 @@
 
   onMount(() => {
     refreshRemote();
+    window.deck?.dictRefine?.().then((enabled) => { dictRefine = enabled; });
     const off = window.deck?.onRemoteEvent?.(() => refreshRemote());
     return () => off?.();
   });
@@ -121,6 +123,24 @@
       {/each}
     </select>
   </label>
+
+  <div class="settings-section">
+    <div class="settings-section-head">
+      <div class="settings-main">
+        <span class="settings-label">Refine dictation with OpenAI</span>
+        <span class="settings-hint">Whisper shows the text live, then Codex replaces it with a more exact one. Uses the ChatGPT subscription, also for dictation from the phone.</span>
+      </div>
+      <button
+        class:danger={dictRefine}
+        disabled={!window.deck?.setDictRefine}
+        onclick={async () => { dictRefine = await window.deck.setDictRefine(!dictRefine); }}
+        title={dictRefine ? 'Keep the Whisper text only' : 'Refine the text with OpenAI'}
+      >
+        <span class={dictRefine ? 'i-lucide-toggle-right' : 'i-lucide-toggle-left'}></span>
+        {dictRefine ? 'On' : 'Off'}
+      </button>
+    </div>
+  </div>
 
   <div class="settings-section">
     <div class="settings-section-head">

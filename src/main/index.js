@@ -14,6 +14,7 @@ import {
   listProjects, getProject, getProjectChatRecords, addProject, updateProject, removeProject, getLastOpened, setLastOpened,
   getWindowBounds, setWindowBounds, getPrompts, savePrompts, getAgents, saveAgents,
   loadTraceCache, saveTraceCache, rootProjectId, flushStore, setLastCodexThread,
+  getDictationRefine, setDictationRefine,
 } from './store.js';
 import { SessionManager, semanticReviewToolPermission, taskMetadataToolPermission, ticketStartToolPermission } from './sessions.js';
 import { CodexManager, semanticReviewApprovalBehavior, taskMetadataApprovalBehavior } from './codex.js';
@@ -71,6 +72,7 @@ import { createTopicStore } from './topic-store.js';
 import { kbAll, kbVisible, kbGet, kbSave, kbPatch, kbRemove, kbSearch, kbCollections, kbGraph, kbClusters, kbWarm, kbAnonymize } from './kb.js';
 import { ensureService, transcribe, stopService, sttStatus, watchExistingService, isLocalSttUrl } from './stt.js';
 import { RemoteDictationStreams } from './remote-dictation.js';
+import { createCodexTranscriber } from './codex-stt.js';
 import {
   acknowledgeRemoteEvents,
   appendRemoteEvent,
@@ -1745,7 +1747,11 @@ async function switchProjectEngine({
   return { ok: true, ...payload };
 }
 
+const codexTranscribe = createCodexTranscriber(codex);
+const dictationRefiner = () => (getDictationRefine() ? codexTranscribe : null);
+
 const remoteDictation = new RemoteDictationStreams({
+  getRefiner: dictationRefiner,
   ensureReady: () => ensureService(),
   transcribe: (wav, lang) => transcribe(wav, lang),
 });
@@ -4093,7 +4099,10 @@ ipcMain.handle('stt:transcribe', async (_e, wavData, lang) => {
 // --- Dictation: PipeWire on Linux, renderer Web Audio capture on macOS ---
 const dictation = new DictationManager({
   emit: (channel, payload) => win?.webContents.send(channel, payload),
+  getRefiner: dictationRefiner,
 });
+ipcMain.handle('dict:refine:get', () => getDictationRefine());
+ipcMain.handle('dict:refine:set', (_e, enabled) => setDictationRefine(enabled));
 ipcMain.handle('dict:start', async (_e, lang) => {
   await ensureService((msg) => win?.webContents.send('stt:status', msg));
   return dictation.start(lang || 'ru', { capture: process.platform === 'darwin' ? 'renderer' : 'native' });

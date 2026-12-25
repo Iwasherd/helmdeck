@@ -564,6 +564,8 @@ export class CodexManager {
   async runOneShot(project, {
     cwd = project.dir,
     prompt,
+    input = toUserInput(prompt),
+    thread = {}, // extra thread/start parameters
     model = '',
     developerInstructions = '',
     effort,
@@ -584,6 +586,7 @@ export class CodexManager {
       ...(selectedModel ? { model: selectedModel } : {}),
       ...(selectedServiceTier ? { serviceTier: selectedServiceTier } : {}),
       ...(developerInstructions ? { developerInstructions } : {}),
+      ...thread,
     });
     const threadId = started?.thread?.id;
     if (!threadId) throw new Error('Codex one-shot agent did not create a thread');
@@ -614,7 +617,7 @@ export class CodexManager {
     try {
       const turn = await this._request('turn/start', {
         threadId,
-        input: toUserInput(prompt),
+        input,
         ...(session.model ? { model: session.model } : {}),
         ...(session.effort ? { effort: session.effort } : {}),
         ...(session.serviceTier ? { serviceTier: session.serviceTier } : {}),

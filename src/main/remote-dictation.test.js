@@ -32,6 +32,16 @@ describe('RemoteDictationStreams', () => {
     expect(result.events).toContainEqual({ type: 'final', id: 0, text: 'hello world' });
   });
 
+  it('returns the refined text on stop', async () => {
+    const streams = new RemoteDictationStreams({
+      ensureReady: async () => {}, transcribe: async () => 'draft', getRefiner: () => async () => 'refined',
+    });
+    const { streamId } = streams.start({ lang: 'ru' }, 'phone-1');
+    streams.push({ streamId, pcm: speech(1000) }, 'phone-1');
+    const result = await streams.stop({ streamId }, 'phone-1');
+    expect(result.events.at(-1)).toEqual({ type: 'final', id: 0, text: 'refined' });
+  });
+
   it('flushes the unfinished segment when the phone stops mid-sentence', async () => {
     const transcribe = vi.fn(async () => 'tail');
     const streams = new RemoteDictationStreams({ ensureReady: async () => {}, transcribe });
