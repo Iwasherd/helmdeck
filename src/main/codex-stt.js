@@ -8,8 +8,12 @@ const MODEL = 'gpt-6.3-astra'; // the Codex model that accepts audio input
 const NO_SPEECH = '[no speech]';
 const TIMEOUT_MS = 15_000; // the phone gives up on a request after 30 s
 
+export function languageName(lang) {
+  return lang ? new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) : '';
+}
+
 export function transcriptionInstructions(lang = '') {
-  const language = lang ? new Intl.DisplayNames(['en'], { type: 'language' }).of(lang) : '';
+  const language = languageName(lang);
   return [
     'You are a speech-to-text engine.',
     `Write the exact transcript of the audio in the spoken language${language ? ` (${language})` : ''} with punctuation.`,

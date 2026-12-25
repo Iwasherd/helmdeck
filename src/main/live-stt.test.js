@@ -14,7 +14,7 @@ function setup({ connect = async () => {} } = {}) {
   };
   const onText = vi.fn();
   const onError = vi.fn();
-  const session = createLiveTranscriber(codex, async () => peer)({ onText, onError });
+  const session = createLiveTranscriber(codex, async () => peer)({ lang: 'ru', onText, onError });
   return { session, codex, peer, onText, onError, note: (method, params) => listener({ method: `thread/realtime/${method}`, params }) };
 }
 
@@ -25,6 +25,8 @@ describe('createLiveTranscriber', () => {
     const [, params] = codex.request.mock.calls.find(([method]) => method === 'thread/start');
     expect(params).toMatchObject({ model: 'helmdeck-dictation-has-no-agent', sandbox: 'read-only', approvalPolicy: 'never', ephemeral: true });
     expect(params.dynamicTools).toBeUndefined();
+    const [, voice] = codex.request.mock.calls.find(([method]) => method === 'thread/realtime/start');
+    expect(voice.prompt).toContain('Transcribe the speech in Russian only.');
     session.close();
   });
 
@@ -56,6 +58,12 @@ describe('createLiveTranscriber', () => {
 });
 
 describe('LiveTranscript', () => {
+  it('removes sound tags', () => {
+    const transcript = new LiveTranscript();
+    transcript.delta(' Well, [laugh ]fine.');
+    expect(transcript.text).toBe('Well, fine.');
+  });
+
   it('joins turns and keeps the words that came before the end of the previous turn', () => {
     const transcript = new LiveTranscript();
     transcript.delta(' First turn');

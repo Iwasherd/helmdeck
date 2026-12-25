@@ -1,4 +1,5 @@
 import { tmpdir } from 'node:os';
+import { languageName } from './codex-stt.js';
 
 // Live speech recognition on the ChatGPT subscription through a Codex voice session.
 // The voice model is an assistant: it hands spoken requests over to the agent of its thread.
@@ -6,6 +7,10 @@ import { tmpdir } from 'node:os';
 // handover then fails before the agent can run a command or a tool. Prompts do not prevent this.
 const NO_AGENT_MODEL = 'helmdeck-dictation-has-no-agent';
 const PROMPT = 'You are a silent transcription microphone, not an assistant. The user dictates text for another program. Never speak and never reply.';
+// Without the language the session can write Russian speech in Ukrainian or Slovak.
+const promptFor = (language) => (language
+  ? `${PROMPT} The user speaks ${language}. Transcribe the speech in ${language} only.`
+  : PROMPT);
 const CONNECT_TIMEOUT_MS = 10_000;
 const QUIET_MS = 1200; // no new words for this long after the last audio: the text is complete
 const FINISH_TIMEOUT_MS = 6_000;
@@ -35,16 +40,16 @@ export class LiveTranscript {
   }
 
   get text() {
-    const clean = (value) => value.replace(/\s+/g, ' ').replace(/ ([.,!?;:…])/g, '$1').trim();
+    const clean = (value) => value.replace(/\[[a-z ]+\]/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,!?;:…])/g, '$1').trim();
     return [...this.turns, this.current].map(clean).filter(Boolean)
       .reduce((all, turn) => (all && /[\p{L}\p{N}]$/u.test(all) && /^\p{Lu}/u.test(turn) ? `${all}. ${turn}` : `${all} ${turn}`), '')
       .trim();
   }
 }
 
-// open({ onText, onError }) starts at once: push() accepts audio while the session still connects.
+// open({ lang, onText, onError }) starts at once: push() accepts audio while the session still connects.
 export function createLiveTranscriber(codex, openPeer) {
-  return ({ onText, onError }) => {
+  return ({ lang = '', onText, onError }) => {
     const transcript = new LiveTranscript();
     let peer = null;
     let threadId = null;
@@ -102,7 +107,7 @@ export function createLiveTranscriber(codex, openPeer) {
         threadId,
         version: 'v3',
         outputModality: 'audio',
-        prompt: PROMPT,
+        prompt: promptFor(languageName(lang)),
         includeStartupContext: false,
         clientManagedHandoffs: true,
         transport: { type: 'webrtc', sdp },

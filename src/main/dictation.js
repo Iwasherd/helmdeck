@@ -72,7 +72,7 @@ export class DictationManager {
     // Returns a slower, more exact (wav, lang) => text, or null when it is turned off.
     this.getRefiner = getRefiner;
     this.useWhisper = useWhisper; // false: no drafts, the refiner alone writes the text
-    this.getLive = getLive; // returns open({ onText, onError }) of a live recognizer, or null
+    this.getLive = getLive; // returns open({ lang, onText, onError }) of a live recognizer, or null
     this.latest = null; // the newest recording; late results of older ones are dropped
     this.proc = null;
     this.pipeline = null;
@@ -278,6 +278,7 @@ export class DictationManager {
 
     pipeline = { ingest, finish };
     live = this.getLive()?.({
+      lang,
       onText: (text) => { if (live && this.latest === pipeline) this.emit('dict:interim', { id: 0, text }); },
       onError: (error) => {
         live = null;
