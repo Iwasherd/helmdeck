@@ -69,6 +69,13 @@ export function reduceSessionEvent(s, event) {
       break;
     }
 
+    case 'deck:context': {
+      s.ctxTokens = event.used;
+      if (event.size) s.ctxWindow = event.size;
+      fx.push({ k: 'gauge' });
+      break;
+    }
+
     case 'deck:remote-user': {
       if (event.text) fx.push({ k: 'bubble', cls: 'user', text: event.text });
       fx.push({ k: 'busy', value: true });

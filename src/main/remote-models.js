@@ -1,17 +1,18 @@
+import { engineModelKey, isEngine, projectEngine } from '../shared/engines.js';
+
 // The phone uses the same catalogs and preference scope as the desktop picker.
 export function createRemoteModelHandlers({
-  projectById, listProjects, updateProject, remoteProject, codex, sessions,
+  projectById, listProjects, updateProject, remoteProject, engines,
   claudeModels, agentState, publish,
 }) {
-  const engineOf = (project) => project.engine === 'claude' ? 'claude' : 'codex';
   const checkedProject = (projectId, engine) => {
     const project = projectById(projectId);
-    if (!['claude', 'codex'].includes(engine) || engineOf(project) !== engine) {
+    if (!isEngine(engine) || projectEngine(project) !== engine) {
       throw new Error('Agent changed. Close the model picker and try again.');
     }
     return project;
   };
-  const catalog = (engine) => engine === 'codex' ? codex.listModels() : claudeModels();
+  const catalog = (engine) => engine === 'claude' ? claudeModels() : engines[engine].listModels();
   const changing = new Set();
   return {
     'engine.models': async ({ projectId, engine }) => {
@@ -35,16 +36,16 @@ export function createRemoteModelHandlers({
         }
         checkedProject(projectId, engine);
         if (agentState(projectId).busy) throw new Error('Wait for the agent to finish before changing its model.');
-        if (engine === 'claude' && sessions.has(projectId)) {
-          if (!await sessions.setModel(projectId, model)) {
+        if (engine !== 'codex' && engines[engine].has(projectId)) {
+          if (!await engines[engine].setModel(projectId, model)) {
             throw new Error('Could not change the running agent model. The saved model was not changed.');
           }
           checkedProject(projectId, engine);
         }
-        updateProject(projectId, engine === 'codex' ? { codexModel: model } : { model });
-        if (engine === 'codex') codex.applyPreferences({ codexModel: model });
+        updateProject(projectId, { [engineModelKey(engine)]: model });
+        if (engine === 'codex') engines.codex.applyPreferences({ codexModel: model });
         const projects = (engine === 'codex'
-          ? listProjects().filter((project) => engineOf(project) === 'codex')
+          ? listProjects().filter((project) => projectEngine(project) === 'codex')
           : [projectById(projectId)]).map(remoteProject);
         for (const project of projects) publish(project);
         return { projects };

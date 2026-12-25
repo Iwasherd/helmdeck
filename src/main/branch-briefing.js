@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { projectEngine } from '../shared/engines.js';
 import { taskMetadataPathAllowed } from '../shared/task-metadata.js';
 
 const exec = promisify(execFile);
@@ -28,7 +29,8 @@ export function briefingVariant(value) {
 }
 
 export function briefingKey(project, snapshot, language = 'en', variant = 'technical') {
-  const engine = project.engine === 'claude' ? 'claude' : 'codex';
+  // Engines without one-shot runs use Claude for walkthroughs.
+  const engine = projectEngine(project) === 'codex' ? 'codex' : 'claude';
   const model = engine === 'claude' ? project.model || '' : project.codexModel || '';
   const locale = briefingLanguage(language);
   return {

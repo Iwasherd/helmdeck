@@ -66,6 +66,7 @@ import AgentsMenu from './features/agents/AgentsMenu.svelte';
 import KbModal from './features/kb/KbModal.svelte';
 import EnvPanel from './features/env/EnvPanel.svelte';
 import SettingsPanel from './features/preferences/SettingsPanel.svelte';
+import IntegrationsPanel from './features/integrations/IntegrationsPanel.svelte';
 import ProjectList from './features/projects/ProjectList.svelte';
 import ChangesList from './features/changes/ChangesList.svelte';
 import ChatLog from './features/chat/ChatLog.svelte';
@@ -638,6 +639,8 @@ const sessionBtn = $('session-btn');
 const toolsBtn = $('tools-btn');
 const settingsMenu = $('settings-menu');
 mount(SettingsPanel, { target: $('settings-mount') });
+const integrationsMenu = $('integrations-menu');
+const integrationsPanel = mount(IntegrationsPanel, { target: $('integrations-mount') });
 
 // --- Background tasks (shell loops) ---
 const tasksMenu = $('tasks-menu');
@@ -1130,6 +1133,7 @@ function registerHeaderMenuActions() {
     kb: () => { closeAllHeaderMenus(); openKb(); },
     depgraph: () => { closeAllHeaderMenus(); openDepGraph(); },
     changemap: () => { closeAllHeaderMenus(); openChangeMap(); },
+    integrations: () => openRichPanel(integrationsMenu, toolsBtn, () => integrationsPanel.refresh()),
     settings: () => openRichPanel(settingsMenu, toolsBtn),
     terminal: () => { closeAllHeaderMenus(); toggleTerminal(); },
     browser: () => { closeAllHeaderMenus(); toggleBrowser(); },

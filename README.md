@@ -1,6 +1,6 @@
 # Helmdeck
 
-Helmdeck is a desktop workspace for AI coding agents. It runs **Claude Code** and **OpenAI Codex**
+Helmdeck is a desktop workspace for AI coding agents. It runs **Claude Code**, **OpenAI Codex**, **Grok Build** and **Google Antigravity**
 sessions side by side, one per project, and gives each session the tools a developer uses every
 day: git, worktrees, merge requests, CI, a terminal, a browser, a debugger, and a knowledge base.
 
@@ -11,7 +11,7 @@ through an end-to-end encrypted relay, so you can follow and steer your agents f
 
 | Area | What you get |
 | --- | --- |
-| Agent sessions | One Claude Code or Codex session per project, with streaming chat, tool cards, permission prompts, model and effort picker, usage and rate-limit tracking. |
+| Agent sessions | One Claude Code, Codex, Grok or Google AI session per project, with streaming chat, tool cards, permission prompts, model and effort picker, usage and rate-limit tracking. |
 | Rich chat | Markdown, syntax highlighting, inline Mermaid diagrams, and interactive HTML widgets that run in an isolated frame. |
 | Git and review | Branch picker, worktrees per task, diff viewer, semantic diff review, branch briefings. |
 | Merge requests and CI | GitHub and GitLab PR/MR lists, review threads, pipelines and job logs, exposed to the agent as MCP tools. |
@@ -30,11 +30,11 @@ through an end-to-end encrypted relay, so you can follow and steer your agents f
 flowchart LR
   subgraph Desktop["Helmdeck (Electron)"]
     R["Renderer<br/>Svelte 5 UI"] <-- "IPC (preload bridge)" --> M["Main process"]
-    M --> S["Agent sessions<br/>Claude Agent SDK / Codex app-server"]
+    M --> S["Agent sessions<br/>Claude Agent SDK / Codex app-server / ACP"]
     M --> T["MCP tools<br/>browser · forge · debugger · KB · secure gateway"]
     M --> X["Extensions"]
   end
-  S --> C["Claude / Codex APIs"]
+  S --> C["Claude / Codex / Grok / Google APIs"]
   M <-- "E2E-encrypted WebSocket" --> RL["Relay"]
   RL <--> P["helmdeck-mobile<br/>(Flutter)"]
 ```
@@ -51,8 +51,12 @@ flowchart LR
 - Linux or macOS.
 - Node.js 24 and npm.
 - At least one agent CLI, signed in:
-  - [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`), or
-  - [Codex CLI](https://github.com/openai/codex) (`codex`).
+  - [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`)
+  - [Codex CLI](https://github.com/openai/codex) (`codex`)
+  - [Grok Build](https://docs.grok.com/build/overview) (`grok`)
+  - [Google Antigravity CLI](https://antigravity.google/docs/cli) (`agy`)
+
+  **Tools → Integrations** shows which subscriptions work, installs Grok and Antigravity, and signs you in through the browser.
 - Optional: `git`, `gh` or a GitLab token for forge features, `kubectl` for the secure gateway,
   a local Whisper server for dictation.
 

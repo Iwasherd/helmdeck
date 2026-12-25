@@ -6,6 +6,7 @@ function fixture() {
     { id: 'one', engine: 'codex', codexModel: 'old' },
     { id: 'two', codexModel: 'old' },
     { id: 'three', engine: 'claude', model: 'old-claude' },
+    { id: 'four', engine: 'grok' },
   ];
   const projectById = (id) => {
     const project = projects.find((p) => p.id === id);
@@ -30,7 +31,10 @@ function fixture() {
     agentState: vi.fn(() => ({ busy: false })),
     publish: vi.fn(),
   };
-  return { ...deps, handlers: createRemoteModelHandlers(deps), projects };
+  const { codex, sessions, ...rest } = deps;
+  const grok = { listModels: async () => [{ id: 'grok-4.6' }], has: () => true, setModel: vi.fn(async () => true) };
+  const handlers = createRemoteModelHandlers({ ...rest, engines: { claude: sessions, codex, grok } });
+  return { ...deps, grok, handlers, projects };
 }
 
 describe('mobile model selection', () => {
@@ -108,5 +112,14 @@ describe('mobile model selection', () => {
     resolve([{ id: 'new' }]);
     await expect(pending).rejects.toThrow('Agent changed');
     expect(f.updateProject).not.toHaveBeenCalled();
+  });
+
+  it('changes the model of a Grok project only', async () => {
+    const f = fixture();
+    await f.handlers['model.set']({ projectId: 'four', engine: 'grok', model: 'grok-4.6' });
+    expect(f.grok.setModel).toHaveBeenCalledWith('four', 'grok-4.6');
+    expect(f.projects.find((p) => p.id === 'four').grokModel).toBe('grok-4.6');
+    expect(f.publish).toHaveBeenCalledTimes(1);
+    await expect(f.handlers['model.set']({ projectId: 'four', engine: 'codex', model: 'new' })).rejects.toThrow('Agent changed');
   });
 });

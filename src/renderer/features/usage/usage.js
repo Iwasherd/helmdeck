@@ -91,7 +91,7 @@ export function usageLimitWindows(status = null, engine = '') {
 }
 
 function chipWindows(status, engine) {
-  if (engine !== 'codex') return usageLimitWindows(status, 'claude');
+  if (engine !== 'codex') return usageLimitWindows(status, engine);
   const codex = usageLimitWindows(status, 'codex');
   const general = codex.filter((window) => window.limitId === 'codex');
   return general.length ? general : codex;

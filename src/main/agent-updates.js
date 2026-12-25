@@ -21,12 +21,30 @@ export const AGENT_RUNTIMES = {
     updateArgs: ['update'],
     npmPackage: '@anthropic-ai/claude-code',
   },
+  grok: {
+    label: 'Grok Build',
+    bin: 'grok',
+    versionArgs: ['--version'],
+    updateArgs: ['update'],
+    // The classic build signs in at auth.x.ai, where the SuperGrok plan lives. The newer
+    // "unified" build signs in with a Cursor account instead.
+    installUrl: 'https://x.ai/cli/install.sh',
+    latestArgs: ['update', '--check', '--json'], // {"latestVersion": "1.0.116", …}
+  },
+  google: {
+    label: 'Google Antigravity',
+    bin: 'agy',
+    versionArgs: ['--version'],
+    updateArgs: ['update'],
+    installUrl: 'https://antigravity.google/cli/install.sh',
+  },
 };
 
-function agentEnv() {
+export function agentEnv() {
   const home = homedir();
   const extra = [
     join(home, '.local', 'bin'),
+    join(home, '.grok', 'bin'),
     '/opt/homebrew/bin',
     '/usr/local/bin',
   ];
@@ -48,7 +66,7 @@ function nvmCandidates(name) {
   }
 }
 
-async function which(name) {
+export async function which(name) {
   try {
     const { stdout } = await exec('which', [name], { env: agentEnv(), maxBuffer: 64_000 });
     const path = stdout.trim().split('\n')[0];
@@ -70,9 +88,9 @@ export function parseVersion(text) {
   return String(text || '').match(/\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?/)?.[0] || '';
 }
 
-async function run(path, args, opts = {}) {
+export async function run(path, args, opts = {}) {
   const { stdout, stderr } = await exec(path, args, {
-    env: agentEnv(),
+    env: opts.env || agentEnv(),
     maxBuffer: opts.maxBuffer || 2_000_000,
     timeout: opts.timeout || 120_000,
   });
@@ -80,11 +98,17 @@ async function run(path, args, opts = {}) {
 }
 
 async function latestVersion(pkg) {
+  if (!pkg) return '';
   try {
     return parseVersion(await run('npm', ['view', pkg, 'version'], { timeout: 30_000, maxBuffer: 256_000 }));
   } catch {
     return '';
   }
+}
+
+async function latestFromCli(path, args) {
+  try { return JSON.parse(await run(path, args, { timeout: 30_000 })).latestVersion || ''; }
+  catch { return ''; }
 }
 
 export async function agentRuntimeStatus(kind) {
@@ -110,8 +134,9 @@ export async function agentRuntimeStatus(kind) {
     bin: cfg.bin,
     path,
     current,
-    latest: await latestVersion(cfg.npmPackage),
+    latest: path && cfg.latestArgs ? await latestFromCli(path, cfg.latestArgs) : await latestVersion(cfg.npmPackage),
     rawVersion,
+    installable: !!cfg.installUrl,
     error,
   };
 }
@@ -135,4 +160,12 @@ export async function updateAgentRuntime(kind) {
     const after = await agentRuntimeStatus(kind);
     return { ok: false, before, after, out, error: err?.message || String(err) };
   }
+}
+
+// Run the vendor's official installer.
+export async function installAgentRuntime(kind) {
+  const url = AGENT_RUNTIMES[kind]?.installUrl;
+  if (!url) throw new Error(`Helmdeck cannot install ${kind}`);
+  await run('bash', ['-c', 'set -o pipefail; curl -fsSL "$1" | bash', 'install', url], { timeout: 10 * 60_000, maxBuffer: 8_000_000 });
+  return agentRuntimeStatus(kind);
 }

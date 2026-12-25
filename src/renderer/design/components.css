@@ -977,7 +977,8 @@
 .deck-shell .composer-drop > span { width: 20px; height: 20px; color: var(--accent); }
 
 /* App settings popover */
-.deck-shell #settings-menu {
+.deck-shell #settings-menu,
+.deck-shell #integrations-menu {
   width: 380px; background: var(--panel); border: 1px solid var(--line-strong);
   max-height: min(760px, calc(100vh - 72px));
   border-radius: var(--radius); box-shadow: var(--shadow);
@@ -1042,18 +1043,28 @@
   padding: 2px 5px;
 }
 .deck-shell .remote-actions { display: flex; align-items: center; gap: 8px; }
-.deck-shell .runtime-item {
-  min-height: 58px;
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 9px;
+.deck-shell .integration-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px;
   border: 1px solid var(--line); border-radius: var(--radius-sm);
   background: var(--panel-2);
 }
-.deck-shell .runtime-item code {
-  max-width: 230px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-family: var(--mono); font-size: 11px; color: var(--ink-3);
+.deck-shell .integration-item .settings-main { flex: 1; overflow-wrap: anywhere; }
+.deck-shell .integration-item[data-state="active"] {
+  background: var(--add-bg); border-color: color-mix(in oklab, var(--add) 45%, var(--line));
 }
+.deck-shell .integration-item[data-state="attention"] { border-color: color-mix(in oklab, var(--warn) 45%, var(--line)); }
+.deck-shell .integration-dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--ink-3); }
+.deck-shell [data-state="active"] > .integration-dot { background: var(--add); }
+.deck-shell [data-state="attention"] > .integration-dot { background: var(--warn); }
+.deck-shell .integration-plan {
+  margin-left: 5px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 99px;
+  font-size: 10.5px; color: var(--ink-2);
+}
+.deck-shell .integration-error { font-size: 11.5px; color: var(--del); }
+.deck-shell .integration-item a { color: var(--accent); }
+.deck-shell .integration-actions { flex: none; display: grid; gap: 6px; }
+.deck-shell .settings-section button.primary { color: var(--accent); border-color: var(--accent); }
 .deck-shell .remote-relay {
   display: grid; grid-template-columns: 1fr auto auto; gap: 7px; align-items: center;
 }

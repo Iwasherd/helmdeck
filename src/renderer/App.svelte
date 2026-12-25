@@ -35,6 +35,7 @@
   import { openPalette, configureCommandPalette } from './features/command-palette/command-palette.js';
   import deck from './shared/ipc/deck.js';
   import { state as sessionState, activeProject } from './entities/session/session.js';
+  import { projectEngine } from './lib/engines.js';
   import { openOpenProject } from './features/open-project/open-project.js';
   import Review from './features/review/Review.svelte';
   import DebugPanel from './features/debug/DebugPanel.svelte';
@@ -143,6 +144,8 @@
     closeAllHeaderMenus();
     openHeaderMenu = openHeaderMenu === menu ? null : menu;
   }
+  // chatHeader.engine is the reactive signal: it changes with the project and its engine.
+  const chipEngine = $derived(chatHeader.engine ? projectEngine(activeProject()) : 'claude');
   function pickHeaderAction(e, action) {
     e.stopPropagation();
     openHeaderMenu = null;
@@ -286,12 +289,12 @@
         <span id="chat-title">{chatHeader.title}</span>
         <span id="chat-branch" hidden={!chatHeader.branch}>{chatHeader.branch}</span>
         <button id="agent-chip" type="button" hidden={!chatHeader.agent} title="Active agent — click to change" onclick={() => runUiAction('agent:open')}>{chatHeader.agent}</button>
-        <button id="engine-chip" type="button" hidden={!chatHeader.engine} title="Engine — click to switch (Claude / Codex)" onclick={(e) => runUiAction('engine:pick', e)}>{chatHeader.engine}</button>
+        <button id="engine-chip" type="button" hidden={!chatHeader.engine} title="Engine — click to switch (Claude, Codex, Grok, Google AI)" onclick={(e) => runUiAction('engine:pick', e)}>{chatHeader.engine}</button>
         <button id="model-chip" type="button" hidden={!chatHeader.model} title="Model — click to change" onclick={(e) => runUiAction('model:pick', e)}>{chatHeader.model}</button>
-        <button id="usage-chip" type="button" hidden={!usageChipText(sessionState.activeId, activeProject()?.engine || 'claude')}
-                class:hot={usageChipHot(sessionState.activeId, activeProject()?.engine || 'claude')}
+        <button id="usage-chip" type="button" hidden={!usageChipText(sessionState.activeId, chipEngine)}
+                class:hot={usageChipHot(sessionState.activeId, chipEngine)}
                 title="Token usage and provider limits" onclick={openUsage}>
-          <span class="i-lucide-chart-no-axes-combined"></span>{usageChipText(sessionState.activeId, activeProject()?.engine || 'claude')}
+          <span class="i-lucide-chart-no-axes-combined"></span>{usageChipText(sessionState.activeId, chipEngine)}
         </button>
         <span id="chat-status">{chatHeader.status}</span>
       </div>
@@ -313,6 +316,7 @@
       <div class="hmenu-wrap">
         <button id="tools-btn" class="hmenu-btn" title="Tools, integrations &amp; panels" aria-expanded={openHeaderMenu === 'tools'} onclick={(e) => toggleHeaderMenu(e, 'tools')}>Tools<span class="caret i-lucide-chevron-down"></span></button>
         <div id="tools-menu" class="hmenu" hidden={openHeaderMenu !== 'tools'}>
+          <button class="hmenu-item" data-act="integrations" onclick={(e) => pickHeaderAction(e, 'integrations')}><span class="mi-ico i-lucide-badge-check"></span> Integrations</button>
           <button class="hmenu-item" id="mcp-item" data-act="mcp" onclick={(e) => pickHeaderAction(e, 'mcp')}><span class="mi-ico i-lucide-plug"></span> MCP servers <span class="hmenu-badge" id="mcp-badge" hidden></span></button>
           <button class="hmenu-item" data-act="env" onclick={(e) => pickHeaderAction(e, 'env')}><span class="mi-ico i-lucide-puzzle"></span> Skills, hooks &amp; tools</button>
           <button class="hmenu-item" data-act="prompts" onclick={(e) => pickHeaderAction(e, 'prompts')}><span class="mi-ico i-lucide-file-text"></span> Prompt library</button>
@@ -383,6 +387,9 @@
           <button class="env-tab" class:active={envStore.tab === 'tools'} data-tab="tools" onclick={(e) => { e.stopPropagation(); runUiAction('env:tab', 'tools'); }}>Tools</button>
         </div>
         <div id="env-body"></div>
+      </div>
+      <div id="integrations-menu" hidden>
+        <div id="integrations-mount"></div>
       </div>
       <div id="settings-menu" hidden>
         <div id="settings-mount"></div>

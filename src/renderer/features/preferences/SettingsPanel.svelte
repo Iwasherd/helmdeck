@@ -22,9 +22,6 @@
   let pairingQrImage = $state('');
   let remoteBusy = $state(false);
   let remoteError = $state('');
-  let runtimes = $state({ codex: null, claude: null });
-  let runtimesBusy = $state('');
-  let runtimesError = $state('');
 
   function shortId(value) {
     if (!value) return '';
@@ -42,43 +39,6 @@
 
   function phoneUrl() {
     return relay.url || remote.relayUrl || relayUrl || localRelay.urls?.[0] || '';
-  }
-
-  function runtimeSummary(runtime) {
-    if (!runtime) return 'not checked';
-    const current = runtime.current || 'unknown';
-    const latest = runtime.latest || 'latest unknown';
-    return `${current} / ${latest}`;
-  }
-
-  function runtimeFresh(runtime) {
-    return !!runtime?.current && !!runtime?.latest && runtime.current === runtime.latest;
-  }
-
-  async function refreshRuntimes() {
-    if (!window.deck?.agentRuntimesStatus) return;
-    runtimesError = '';
-    try {
-      runtimes = await window.deck.agentRuntimesStatus();
-    } catch (err) {
-      runtimesError = err?.message || String(err);
-    }
-  }
-
-  async function updateRuntime(kind) {
-    if (!window.deck?.agentRuntimeUpdate) return;
-    runtimesBusy = kind;
-    runtimesError = '';
-    try {
-      const result = await window.deck.agentRuntimeUpdate(kind);
-      if (result?.after) runtimes = { ...runtimes, [kind]: result.after };
-      else await refreshRuntimes();
-      if (result?.error) runtimesError = result.out || result.error;
-    } catch (err) {
-      runtimesError = err?.message || String(err);
-    } finally {
-      runtimesBusy = '';
-    }
   }
 
   async function refreshRemote() {
@@ -136,7 +96,6 @@
 
   onMount(() => {
     refreshRemote();
-    refreshRuntimes();
     const off = window.deck?.onRemoteEvent?.(() => refreshRemote());
     return () => off?.();
   });
@@ -162,41 +121,6 @@
       {/each}
     </select>
   </label>
-
-  <div class="settings-section">
-    <div class="settings-section-head">
-      <div class="settings-main">
-        <span class="settings-label">Agent runtimes</span>
-        <span class="settings-hint">Model lists come from the installed CLI/runtime, not from Helmdeck fallback values.</span>
-      </div>
-      <button disabled={!!runtimesBusy || !window.deck?.agentRuntimesStatus} onclick={refreshRuntimes} title="Refresh versions">
-        <span class="i-lucide-refresh-cw"></span>
-      </button>
-    </div>
-
-    {#if runtimesError}
-      <div class="settings-error">{runtimesError}</div>
-    {/if}
-
-    {#each ['codex', 'claude'] as kind (kind)}
-      {@const runtime = runtimes[kind]}
-      <div class="runtime-item">
-        <div class="settings-main">
-          <span class="settings-label">{runtime?.label || (kind === 'codex' ? 'Codex' : 'Claude Code')}</span>
-          <span class="settings-hint">Current / latest: {runtimeSummary(runtime)}</span>
-          <code>{runtime?.path || runtime?.error || 'Runtime path not found yet'}</code>
-        </div>
-        <button
-          disabled={!!runtimesBusy || !runtime?.path || runtimeFresh(runtime)}
-          onclick={() => updateRuntime(kind)}
-          title={runtimeFresh(runtime) ? 'Already latest' : `Update ${runtime?.label || kind}`}
-        >
-          <span class={runtimesBusy === kind ? 'i-lucide-loader-circle' : 'i-lucide-download'}></span>
-          {runtimeFresh(runtime) ? 'Latest' : runtimesBusy === kind ? 'Updating' : 'Update'}
-        </button>
-      </div>
-    {/each}
-  </div>
 
   <div class="settings-section">
     <div class="settings-section-head">

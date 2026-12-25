@@ -3,7 +3,7 @@
 // in App.svelte.
 const $ = (id) => document.getElementById(id);
 
-const RICH_PANELS = ['cmd-menu', 'tasks-menu', 'mcp-menu', 'env-menu', 'prompts-menu', 'agents-menu', 'settings-menu'];
+const RICH_PANELS = ['cmd-menu', 'tasks-menu', 'mcp-menu', 'env-menu', 'prompts-menu', 'agents-menu', 'settings-menu', 'integrations-menu'];
 
 // Anchor a menu element under a button (right edges aligned), clamped to the viewport.
 function placeMenu(menuEl, btnEl) {

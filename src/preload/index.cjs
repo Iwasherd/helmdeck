@@ -179,13 +179,16 @@ contextBridge.exposeInMainWorld('deck', {
   mcpToggle: (projectId, name, enabled) => ipcRenderer.invoke('mcp:toggle', projectId, name, enabled),
   sessionHistory: (projectId) => ipcRenderer.invoke('session:history', projectId),
 
-  // Engines (Claude / Codex)
+  // Engines
   switchEngine: (projectId, target, mode, records) =>
     ipcRenderer.invoke('engine:switch', projectId, target, mode, records),
   engineModels: (engine) => ipcRenderer.invoke('engine:models', engine),
-  engineAuthStatus: (engine) => ipcRenderer.invoke('engine:authStatus', engine),
+  integrationsStatus: () => ipcRenderer.invoke('integrations:status'),
+  integrationLogin: (engine) => ipcRenderer.invoke('integrations:login', engine),
+  onIntegrationLoginUrl: (cb) => ipcRenderer.on('integrations:login-url', (_e, payload) => cb(payload)),
   agentRuntimesStatus: () => ipcRenderer.invoke('agentRuntimes:status'),
   agentRuntimeUpdate: (kind) => ipcRenderer.invoke('agentRuntimes:update', kind),
+  agentRuntimeInstall: (kind) => ipcRenderer.invoke('agentRuntimes:install', kind),
 
   // Permission prompts
   respondPermission: (requestId, result) =>

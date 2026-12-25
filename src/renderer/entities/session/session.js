@@ -28,7 +28,7 @@ export function createSession() {
     injectedPins: new Set(), // pinned files already sent into this session
     injectedKb: new Set(), // KB entries already auto-injected into this session
     model: '',
-    engine: 'claude', // active agent engine for this session: 'claude' | 'codex'
+    engine: 'claude', // active agent engine for this session (see lib/engines.js)
     seed: null, // silent-handoff transcript to prepend to the next message
     locked: false, // composer locked during a system op (engine handoff / compaction)
     lockLabel: '', // banner text shown while locked

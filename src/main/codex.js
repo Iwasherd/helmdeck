@@ -222,21 +222,25 @@ export class CodexManager {
     if (this.child) return;
     const env = { ...process.env };
     delete env.OPENAI_API_KEY; // subscription auth only — never an API key
-    const child = spawn('codex', [
-      'app-server',
-      '-c', `sandbox_mode="${SANDBOX}"`,
-      '-c', 'preferred_auth_method="chatgpt"',
-    ], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    // No -c overrides: newer CLI versions reject unknown keys and exit. The sandbox and the
+    // approval policy travel with every thread instead.
+    const child = spawn('codex', ['app-server'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
     this.child = child;
     child.stdout.on('data', (d) => this._onData(d));
-    child.stderr.on('data', (d) => this._forwardAuthStderr(String(d || '')));
+    let lastError = '';
+    child.stderr.on('data', (d) => {
+      const text = String(d || '');
+      lastError = text.match(/^Error: .+$/m)?.[0] || lastError;
+      this._forwardAuthStderr(text);
+    });
     child.on('exit', (code) => {
-      for (const [, p] of this.pending) p.reject(new Error('codex app-server exited'));
+      const reason = `codex app-server exited (${code})${lastError ? `. ${lastError}` : ''}`;
+      for (const [, p] of this.pending) p.reject(new Error(reason));
       this.pending.clear();
       for (const [pid, session] of this.sessions) {
-        session.resolveCompletion?.({ status: 'failed', error: { message: `codex app-server exited (${code})` } });
+        session.resolveCompletion?.({ status: 'failed', error: { message: reason } });
         if (session.headless) continue;
-        this.emit(pid, { type: 'deck:error', error: `codex app-server exited (${code})` });
+        this.emit(pid, { type: 'deck:error', error: reason });
       }
       this.child = null;
       this.sessions.clear();
@@ -847,18 +851,7 @@ export class CodexManager {
 
   // Available codex models, for the engine/model picker.
   async listModels() {
-    try {
-      const models = await codexDebugModels();
-      if (models.length) return models;
-    } catch {
-      // Older CLI builds may not have `codex debug models`; keep the app-server path below.
-    }
-    try {
-      await this._ensureReady();
-      const res = await this._request('model/list', {});
-      const items = res?.models || res?.items || (Array.isArray(res) ? res : []);
-      return codexModelsFromCatalog(items);
-    } catch { return []; }
+    try { return await codexDebugModels(); } catch { return []; }
   }
 
   async authStatus() {

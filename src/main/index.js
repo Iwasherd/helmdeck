@@ -56,7 +56,9 @@ import { setToken, removeToken } from './forge-auth.js';
 import { claudeModels } from './claude-models.js';
 import { createRemoteModelHandlers } from './remote-models.js';
 import { claudeUsageStatus } from './claude-auth.js';
-import { agentRuntimesStatus, updateAgentRuntime } from './agent-updates.js';
+import { agentRuntimesStatus, installAgentRuntime, updateAgentRuntime } from './agent-updates.js';
+import { createAcpEngines } from './acp.js';
+import { createIntegrations } from './integrations.js';
 import { DictationManager } from './dictation.js';
 import { createBrowserMcp } from './browser.js';
 import { createKbMcp } from './kb-mcp.js';
@@ -81,6 +83,7 @@ import {
   setCache,
 } from './local-db.js';
 import { codexPreferencePatch } from '../shared/codex-preferences.js';
+import { ACP_ENGINES, engineLabel, engineModelKey, isEngine, projectEngine } from '../shared/engines.js';
 import { buildHandoffTranscript } from '../shared/handoff.js';
 import { macAreaCaptureArgs, macDisplayNumber, macScreenCaptureArgs, nativeCaptureCanceled } from './screenshot.js';
 import { MAX_ATTACHMENT_SIZE, readAttachmentPayload, readFilePayload } from './file-preview.js';
@@ -136,13 +139,8 @@ function ensureLocalDb() {
       store: usageStore,
       projectInfo: (projectId) => {
         const project = listProjects().find((item) => item.id === projectId);
-        const engine = projectUsesCodex(project) ? 'codex' : 'claude';
-        return {
-          engine,
-          model: engine === 'codex'
-            ? (project?.codexModel || project?.lastModel || '')
-            : (project?.model || project?.lastModel || ''),
-        };
+        const engine = projectEngine(project);
+        return { engine, model: project?.[engineModelKey(engine)] || project?.lastModel || '' };
       },
       onUpdate: (projectId, payload) => win?.webContents.send('usage:updated', projectId, sanitize(payload)),
     });
@@ -429,7 +427,7 @@ function requestAgentPermission({ signal, ...rawRequest }) {
     if (request.toolName === 'AskUserQuestion') {
       const project = listProjects().find((item) => item.id === request.projectId);
       const question = normalizeRemoteQuestionRequest(request, {
-        engineLabel: projectUsesCodex(project) ? 'Codex' : 'Claude',
+        engineLabel: engineLabel(projectEngine(project)),
       });
       pendingRemoteQuestions.set(request.requestId, question);
       broadcastRemoteEvent(request.projectId, 'question:request', question);
@@ -464,7 +462,7 @@ function forwardSessionEvent(projectId, event) {
   try {
     ensureLocalDb();
     const project = listProjects().find((item) => item.id === projectId);
-    usageTracker.handle(projectId, projectUsesCodex(project) ? 'codex' : 'claude', clean);
+    usageTracker.handle(projectId, projectEngine(project), clean);
   } catch (err) {
     console.log('[usage] accounting failed:', err?.message || err);
   }
@@ -680,6 +678,24 @@ const codex = new CodexManager({
   })],
 });
 
+// Grok and Google AI: official CLIs driven over the Agent Client Protocol.
+const acpEngines = createAcpEngines(ACP_ENGINES, {
+  emit: forwardSessionEvent,
+  requestPermission: requestAgentPermission,
+  saveProject: updateProject,
+  isRestricted: (project) => !!project.restrictedToolPrefix || !!makeSecureGateway(project),
+});
+const engines = { claude: sessions, codex, ...acpEngines };
+
+const integrations = createIntegrations({
+  claudeUsage: claudeUsageStatus,
+  codexRateLimits: (options) => codex.rateLimits(options),
+  openUrl: (url) => shell.openExternal(url).catch(() => {}),
+  onLoginUrl: (engine, url) => win?.webContents.send('integrations:login-url', { engine, url }),
+  // The Codex app server keeps the old sign-in in memory; it starts again on demand.
+  onSignedIn: (engine) => { if (engine === 'codex') codex.stopAll(); },
+});
+
 // Private features live outside the repository as extensions (see extensions.js).
 let extensions = [];
 async function startExtensions() {
@@ -706,15 +722,13 @@ async function startExtensions() {
   extensions = await loadExtensions({ roots: extensionRoots(app.getPath('userData')), host });
 }
 
-// Pick the engine that owns a project's session. Missing engine is a legacy project and
-// follows the current app default: Codex. Claude is used only when explicitly persisted.
 function projectUsesCodex(project) {
-  return project?.engine !== 'claude';
+  return projectEngine(project) === 'codex';
 }
 
 function engineFor(projectId) {
   const project = listProjects().find((p) => p.id === projectId);
-  return projectUsesCodex(project) ? codex : sessions;
+  return engines[projectEngine(project)];
 }
 
 // result of a browser action from the renderer
@@ -1637,8 +1651,9 @@ async function startProjectEngine(project, { resume = true } = {}) {
   await startupSyncGuard.beforeAgentStart(project.dir);
   const systemPrompt = systemPromptWithTask(project);
   const wasRunning = engineFor(project.id).has?.(project.id);
-  if (projectUsesCodex(project)) {
-    const started = await codex.start(project, { resume, model: project.codexModel || '', systemPrompt });
+  const engine = projectEngine(project);
+  if (engine !== 'claude') {
+    const started = await engines[engine].start(project, { resume, model: project[engineModelKey(engine)] || '', systemPrompt });
     if (!wasRunning) markTaskContextDelivered(project);
     return started;
   }
@@ -1652,12 +1667,8 @@ async function ensureRemoteSession(project) {
   await startProjectEngine(project, { resume: true });
 }
 
-function remoteEngine(project) {
-  return projectUsesCodex(project) ? 'codex' : 'claude';
-}
-
 function remoteEngineLabel(engine) {
-  return engine === 'claude' ? 'Claude Code' : 'Codex';
+  return engine === 'claude' ? 'Claude Code' : engineLabel(engine);
 }
 
 function consumeRemoteHandoffSeed(projectId, text) {
@@ -1680,10 +1691,10 @@ async function switchProjectEngine({
   source = 'mobile',
 }) {
   const project = projectById(projectId);
-  const from = remoteEngine(project);
+  const from = projectEngine(project);
   const to = String(target || '').toLowerCase();
   const transferMode = ['full', 'silent', 'fresh'].includes(mode) ? mode : 'full';
-  if (!['claude', 'codex'].includes(to)) throw new Error('Unsupported agent engine');
+  if (!isEngine(to)) throw new Error('Unsupported agent engine');
   if (to === from) {
     return { ok: true, unchanged: true, project: remoteProject(project), from, to, mode: transferMode };
   }
@@ -1745,7 +1756,7 @@ function startSttInBackground() {
 
 const remoteHandlers = {
   ...createRemoteModelHandlers({
-    projectById, listProjects, updateProject, remoteProject, codex, sessions, claudeModels,
+    projectById, listProjects, updateProject, remoteProject, engines, claudeModels,
     agentState: currentRemoteAgentState,
     publish: (project) => {
       win?.webContents.send('project:model-changed', project);
@@ -1757,6 +1768,7 @@ const remoteHandlers = {
     version: app.getVersion(),
     platform: process.platform,
   }),
+  'integrations.status': async () => integrations.statuses(),
   'usage.dashboard': async (filters = {}) => usageDashboardData(filters),
   'usage.turn': async ({ turnId } = {}) => usageTurnData(turnId),
   'usage.limits': async ({ force = false } = {}) => usageLimitsData(force),
@@ -3742,10 +3754,11 @@ ipcMain.handle('session:start', async (_e, projectId, { resume, systemPrompt, mo
   const effectiveSystemPrompt = systemPromptWithTask(project, systemPrompt);
   const wasRunning = engineFor(projectId).has?.(projectId);
   // model: explicit arg → project's saved choice → engine default (inherits settings)
-  if (projectUsesCodex(project)) {
-    const started = await codex.start(project, { resume, model: model || project.codexModel || '', systemPrompt: effectiveSystemPrompt });
+  const engine = projectEngine(project);
+  if (engine !== 'claude') {
+    const started = await engines[engine].start(project, { resume, model: model || project[engineModelKey(engine)] || '', systemPrompt: effectiveSystemPrompt });
     if (!wasRunning) markTaskContextDelivered(project);
-    return { resumed: !!started?.resumed, engine: 'codex' };
+    return { resumed: !!started?.resumed, engine };
   }
   sessions.start(project, { resume, systemPrompt: effectiveSystemPrompt, model: model || project.model || '' });
   if (!wasRunning) markTaskContextDelivered(project);
@@ -3881,14 +3894,14 @@ ipcMain.handle('session:stopTask', (_e, projectId, taskId) => engineFor(projectI
 // Per-engine model list + auth status (for the engine/model picker).
 ipcMain.handle('engine:switch', (_e, projectId, target, mode = 'full', records = []) =>
   switchProjectEngine({ projectId, target, mode, records, source: 'desktop' }));
-ipcMain.handle('engine:models', (_e, engine) => (engine === 'codex' ? codex.listModels() : claudeModels()));
+ipcMain.handle('engine:models', (_e, engine) => (engine === 'claude' ? claudeModels() : engines[engine].listModels()));
 
 function usageFilters(input = {}) {
   const range = input.range === 'all' ? 'all' : Math.max(1, Math.min(365, Number(input.range) || 7));
   return {
     since: range === 'all' ? 0 : Date.now() - range * 24 * 60 * 60 * 1000,
     projectId: input.projectId || '',
-    engine: input.engine === 'claude' || input.engine === 'codex' ? input.engine : '',
+    engine: isEngine(input.engine) ? input.engine : '',
     limit: input.limit,
     offset: input.offset,
   };
@@ -3924,13 +3937,14 @@ async function usageLimitsData(force = false) {
 ipcMain.handle('usage:dashboard', (_e, filters = {}) => usageDashboardData(filters));
 ipcMain.handle('usage:turn', (_e, turnId) => usageTurnData(turnId));
 ipcMain.handle('usage:limits', (_e, force = false) => usageLimitsData(force));
-ipcMain.handle('engine:authStatus', (_e, engine) => (engine === 'codex' ? codex.authStatus() : { authMethod: 'oauth' }));
+ipcMain.handle('integrations:status', () => integrations.statuses());
+ipcMain.handle('integrations:login', (_e, engine) => integrations.login(engine));
 ipcMain.handle('agentRuntimes:status', () => agentRuntimesStatus());
 ipcMain.handle('agentRuntimes:update', async (_e, kind) => {
-  if (kind === 'codex') codex.stopAll();
-  if (kind === 'claude') sessions.stopAll();
+  engines[kind]?.stopAll();
   return updateAgentRuntime(kind);
 });
+ipcMain.handle('agentRuntimes:install', (_e, kind) => installAgentRuntime(kind));
 
 // --- Skills and Hooks (read from disk: we know exactly what is in which folder) ---
 function readSkillsFrom(dir, source) {
@@ -4011,7 +4025,7 @@ ipcMain.handle('mcp:toggle', (_e, projectId, name, enabled) => engineFor(project
 ipcMain.handle('session:history', async (_e, projectId) => {
   const project = listProjects().find((p) => p.id === projectId);
   if (!project) return [];
-  if (projectUsesCodex(project)) return codex.history(projectId, project);
+  if (projectEngine(project) !== 'claude') return engineFor(projectId).history(projectId, project);
   if (!project.lastSessionId) return [];
   try {
     return sanitize(await getSessionMessages(project.lastSessionId, { dir: project.dir }));
@@ -4134,6 +4148,8 @@ function cleanup() {
   if (projectTaskRefreshTimer) clearInterval(projectTaskRefreshTimer);
   try { sessions.stopAll(); } catch (e) { console.error('[cleanup] stopAll:', e?.message || e); }
   try { codex.stopAll(); } catch (e) { console.error('[cleanup] codex stopAll:', e?.message || e); }
+  for (const engine of Object.values(acpEngines)) engine.stopAll();
+  integrations.cancelAll();
   try { debugManager.stopAll(); } catch (e) { console.error('[cleanup] debug stopAll:', e?.message || e); }
   try { topicClassifier.stop(); } catch (e) { console.error('[cleanup] topic classifier:', e?.message || e); }
   try { terminals.detachAll(); } catch (e) { console.error('[cleanup] detachAll:', e?.message || e); } // tmux sessions keep running in the background

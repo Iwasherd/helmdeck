@@ -6,6 +6,7 @@
   import ThreadCard from './ThreadCard.svelte';
   import NewThreadDraft from './NewThreadDraft.svelte';
   import SemanticReview from '../../shared/ui/SemanticReview.svelte';
+  import { projectEngine } from '../../lib/engines.js';
   import { state as sessionState } from '../../entities/session/session.js';
   import {
     reviewStore as s, matches, fileById, ctxFor,
@@ -21,7 +22,7 @@
 
   const isCurrentPr = (p) => !!s.meta?.pr && p.ref?.number === s.meta.pr.number && p.ref?.iid === s.meta.pr.iid;
   const selectedProject = $derived(sessionState.projects.find((project) => project.dir === s.dir));
-  const selectedEngine = $derived(selectedProject?.engine === 'claude' ? 'claude' : 'codex');
+  const selectedEngine = $derived(projectEngine(selectedProject) === 'codex' ? 'codex' : 'claude');
   const selectedModel = $derived(selectedEngine === 'claude' ? selectedProject?.model || '' : selectedProject?.codexModel || '');
   const briefingModelChanged = $derived(!!s.briefing && (s.briefing.engine !== selectedEngine || s.briefing.model !== selectedModel));
   const isRepoCurrent = (repo, p) => !!repo.pr && p.ref?.number === repo.pr.number && p.ref?.iid === repo.pr.iid;

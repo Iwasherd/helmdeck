@@ -250,7 +250,7 @@ export function updateProject(id, patch) {
     }
   }
   // only safe fields
-  for (const key of ['pinned', 'excludes', 'name', 'worktreesDir', 'parentId', 'lastModel', 'pinnedContext', 'agentId', 'openTabs', 'activeTab', 'model', 'engine', 'lastCodexThreadId', 'codexToolSignature', 'worktree', 'restrictedToolPrefix']) {
+  for (const key of ['pinned', 'excludes', 'name', 'worktreesDir', 'parentId', 'lastModel', 'pinnedContext', 'agentId', 'openTabs', 'activeTab', 'model', 'engine', 'lastCodexThreadId', 'codexToolSignature', 'grokModel', 'googleModel', 'lastGrokSessionId', 'lastGoogleSessionId', 'worktree', 'restrictedToolPrefix']) {
     if (key in patch) {
       project[key] = patch[key];
       metadataChanged = true;

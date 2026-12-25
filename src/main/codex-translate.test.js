@@ -171,33 +171,6 @@ describe('translateCodexNotification — token usage and lifecycle', () => {
     });
   });
 
-  it('accepts persisted snake_case Codex token usage shape', () => {
-    const out = translateCodexNotification(
-      {
-        method: 'thread/tokenUsage/updated',
-        params: {
-          tokenUsage: {
-            info: {
-              model_context_window: 258400,
-              last_token_usage: {
-                input_tokens: 17663,
-                cached_input_tokens: 2432,
-                output_tokens: 17,
-                total_tokens: 17680,
-              },
-            },
-          },
-        },
-      },
-      ctx,
-    );
-    expect(out[0].message.modelContextWindow).toBe(258400);
-    expect(out[0].message.usage).toEqual({
-      input_tokens: 17663, cached_input_tokens: 2432, cache_read_input_tokens: 0,
-      output_tokens: 17, total_tokens: 17680,
-    });
-  });
-
   it('ignores total-only Codex token usage because it is cumulative, not context size', () => {
     const out = translateCodexNotification(
       {
@@ -233,9 +206,7 @@ describe('translateCodexNotification — token usage and lifecycle', () => {
     expect(out).toEqual([{ type: 'result', subtype: 'success' }]);
   });
 
-  it('maps turn failure and error to deck:error', () => {
-    expect(translateCodexNotification({ method: 'turn/failed', params: { error: { message: 'nope' } } }, ctx)[0])
-      .toEqual({ type: 'deck:error', error: 'nope' });
+  it('maps error to deck:error', () => {
     expect(translateCodexNotification({ method: 'error', params: { message: 'bad' } }, ctx)[0])
       .toEqual({ type: 'deck:error', error: 'bad' });
   });
@@ -281,16 +252,12 @@ describe('approval mapping', () => {
   it('recognizes approval request methods', () => {
     expect(isApprovalMethod('item/commandExecution/requestApproval')).toBe(true);
     expect(isApprovalMethod('item/fileChange/requestApproval')).toBe(true);
-    expect(isApprovalMethod('execCommandApproval')).toBe(true);
-    expect(isApprovalMethod('applyPatchApproval')).toBe(true);
     expect(isApprovalMethod('item/completed')).toBe(false);
   });
 
   it('maps approval methods to tool names', () => {
     expect(approvalToolName('item/commandExecution/requestApproval')).toBe('Bash');
     expect(approvalToolName('item/fileChange/requestApproval')).toBe('Edit');
-    expect(approvalToolName('execCommandApproval')).toBe('Bash');
-    expect(approvalToolName('applyPatchApproval')).toBe('Edit');
   });
 
   it('builds a permission card input for a command approval', () => {
@@ -301,11 +268,6 @@ describe('approval mapping', () => {
   it('maps allow/deny to v2 accept/decline', () => {
     expect(approvalResult('item/commandExecution/requestApproval', 'allow')).toEqual({ decision: 'accept' });
     expect(approvalResult('item/fileChange/requestApproval', 'deny')).toEqual({ decision: 'decline' });
-  });
-
-  it('maps allow/deny to legacy approved/denied', () => {
-    expect(approvalResult('execCommandApproval', 'allow')).toEqual({ decision: 'approved' });
-    expect(approvalResult('applyPatchApproval', 'deny')).toEqual({ decision: 'denied' });
   });
 });
 

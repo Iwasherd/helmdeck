@@ -361,7 +361,7 @@ export async function selectProject(projectId) {
             renderMessageWindow(s);
           }
         }
-      } else if (!s.historyLoaded && engine === 'codex' && storedRecords.length) {
+      } else if (!s.historyLoaded && engine !== 'claude' && storedRecords.length) {
         s.records = storedRecords;
         s.historyLoaded = true;
         renderMessageWindow(s);

@@ -125,14 +125,14 @@ function completeItem(item, ctx) {
 // emits no bubble. Uses `last` (the most recent request) to match Claude gauge semantics.
 function usageEvents(tu, ctx) {
   if (!tu) return [];
-  const last = tu.last || tu.last_token_usage || tu.info?.last_token_usage || {};
-  const input = last.inputTokens || last.input_tokens || 0;
-  const cachedInput = last.cachedInputTokens ?? last.cached_input_tokens ?? 0;
-  const output = last.outputTokens || last.output_tokens || 0;
-  const total = last.totalTokens || last.total_tokens || 0;
+  const last = tu.last || {};
+  const input = last.inputTokens || 0;
+  const cachedInput = last.cachedInputTokens || 0;
+  const output = last.outputTokens || 0;
+  const total = last.totalTokens || 0;
   const used = total || input + output;
   if (!used) return [];
-  const contextWindow = Number(tu.modelContextWindow || tu.model_context_window || tu.info?.modelContextWindow || tu.info?.model_context_window || 0);
+  const contextWindow = Number(tu.modelContextWindow || 0);
   return [{
     type: 'assistant',
     message: {
@@ -168,8 +168,6 @@ export function translateCodexNotification(note, ctx = {}) {
       return usageEvents(p.tokenUsage, ctx);
     case 'turn/completed':
       return [{ type: 'result', subtype: p.turn?.status === 'interrupted' ? 'interrupted' : 'success' }];
-    case 'turn/failed':
-      return [{ type: 'deck:error', error: errText(p.error) || 'Codex turn failed' }];
     case 'error':
       // willRetry: the model stream dropped and Codex is reconnecting; the turn continues.
       if (p.willRetry) {
@@ -191,8 +189,8 @@ export function translateCodexNotification(note, ctx = {}) {
 
 export function approvalToolName(method) {
   if (method === 'mcpServer/elicitation/request') return 'MCP confirmation';
-  if (method === 'item/commandExecution/requestApproval' || method === 'execCommandApproval') return 'Bash';
-  if (method === 'item/fileChange/requestApproval' || method === 'applyPatchApproval') return 'Edit';
+  if (method === 'item/commandExecution/requestApproval') return 'Bash';
+  if (method === 'item/fileChange/requestApproval') return 'Edit';
   if (method === 'item/permissions/requestApproval') return 'Permissions';
   if (method === 'item/tool/requestUserInput') return 'Input';
   return 'Codex';
@@ -202,10 +200,10 @@ export function approvalInput(method, params = {}) {
   if (method === 'mcpServer/elicitation/request') {
     return { serverName: params.serverName || 'MCP', message: params.message || '', ...(params.url ? { url: params.url } : {}) };
   }
-  if (method === 'item/commandExecution/requestApproval' || method === 'execCommandApproval') {
+  if (method === 'item/commandExecution/requestApproval') {
     return { command: params.command || '', cwd: params.cwd || '', reason: params.reason || '' };
   }
-  if (method === 'item/fileChange/requestApproval' || method === 'applyPatchApproval') {
+  if (method === 'item/fileChange/requestApproval') {
     return { reason: params.reason || '', grantRoot: params.grantRoot || '' };
   }
   return { reason: params.reason || '' };
@@ -219,17 +217,12 @@ export function approvalResult(method, behavior, params = {}) {
       ? { action: 'accept', ...(params.mode === 'url' ? {} : { content: {} }) }
       : { action: 'decline' };
   }
-  if (method === 'execCommandApproval' || method === 'applyPatchApproval') {
-    return { decision: allow ? 'approved' : 'denied' }; // legacy ReviewDecision
-  }
-  // v2 command / fileChange use accept | decline.
   return { decision: allow ? 'accept' : 'decline' };
 }
 
 export const isApprovalMethod = (method) =>
   typeof method === 'string'
-  && (method.endsWith('requestApproval') || method === 'execCommandApproval' || method === 'applyPatchApproval'
-    || method === 'mcpServer/elicitation/request');
+  && (method.endsWith('requestApproval') || method === 'mcpServer/elicitation/request');
 
 // The permission card can collect consent, but cannot collect arbitrary form values.
 export function isMcpConfirmation(params = {}) {

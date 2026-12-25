@@ -5,12 +5,20 @@ import { activeProject, sessionState, state } from '../../entities/session/sessi
 import { addInfo } from '../chat/ledger.js';
 import { chatHeader, snapshotRecords } from '../chat/model.svelte.js';
 import { promptMenu } from '../../shared/ui/context-menu.svelte.js';
-import { engineLabel, projectEngine } from '../../lib/engines.js';
+import { ENGINES, engineLabel, projectEngine } from '../../lib/engines.js';
+import { runHeaderAction } from '../header-menus/header-actions.js';
 import { renderModelChip } from '../model-picker/model-picker.js';
 import { setSessionLock, clearSessionLock } from '../composer/lock.js';
 import { registerUiActions } from '../shell/ui-actions.js';
 import { renderProjects } from '../projects/projects.js';
 import { dispatchNextQueued } from '../composer/composer.js';
+
+const PROVIDERS = {
+  claude: 'Anthropic (Claude subscription)',
+  codex: 'OpenAI (ChatGPT subscription)',
+  grok: 'xAI (SuperGrok subscription)',
+  google: 'Google AI Pro / Ultra (Antigravity)',
+};
 
 export function renderEngineChip(project) {
   chatHeader.engine = project ? `⚙ ${engineLabel(projectEngine(project))}` : '';
@@ -72,9 +80,13 @@ export function initEnginePicker() {
     const cur = projectEngine(proj);
     const mark = (v) => (cur === v ? '● ' : '   ');
     const target = await promptMenu(chip, [
-      { label: `${mark('claude')}Claude — Anthropic (subscription)`, value: 'claude' },
-      { label: `${mark('codex')}Codex — OpenAI (ChatGPT subscription)`, value: 'codex' },
+      ...Object.keys(ENGINES).map((engine) => ({
+        label: `${mark(engine)}${engineLabel(engine)} — ${PROVIDERS[engine]}`, value: engine,
+      })),
+      { sep: true },
+      { label: 'Integrations — check subscriptions and sign in…', value: 'integrations' },
     ]);
+    if (target === 'integrations') return runHeaderAction('integrations');
     if (state.activeId !== proj.id || projectEngine(activeProject()) !== cur) return;
     if (!target || target === cur) return;
     // Second step: how much context to carry over.

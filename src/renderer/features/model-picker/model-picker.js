@@ -6,7 +6,7 @@ import { state, activeProject, sessionState } from '../../entities/session/sessi
 import { addInfo } from '../chat/ledger.js';
 import { chatHeader } from '../chat/model.svelte.js';
 import { promptMenu } from '../../shared/ui/context-menu.svelte.js';
-import { projectEngine } from '../../lib/engines.js';
+import { ACP_ENGINES, engineModelKey, projectEngine } from '../../lib/engines.js';
 import { registerUiActions } from '../shell/ui-actions.js';
 import { applyCodexPreferences } from '../../../shared/codex-preferences.js';
 
@@ -27,6 +27,8 @@ export function renderModelChip(project) {
     const eff = project.codexEffort ? ` · ${project.codexEffort}` : '';
     const tier = project.codexServiceTier ? ` · ${project.codexServiceTier}` : '';
     chatHeader.model = `🧠 ${project.codexModel || 'default'}${eff}${tier}`;
+  } else if (ACP_ENGINES.includes(projectEngine(project))) {
+    chatHeader.model = `🧠 ${project[engineModelKey(projectEngine(project))] || 'default'}`;
   } else {
     chatHeader.model = `🧠 ${modelLabel(project.model || '')} · ${project.claudeEffort || 'high'}`;
   }
@@ -34,7 +36,7 @@ export function renderModelChip(project) {
 
 export async function setClaudeEffort(value) {
   const proj = activeProject();
-  if (!proj || projectEngine(proj) === 'codex') return;
+  if (!proj || projectEngine(proj) !== 'claude') return;
   const effort = value || 'high';
   proj.claudeEffort = effort;
   await deck.updateProject(proj.id, { claudeEffort: effort });
@@ -65,7 +67,9 @@ export async function setModel(value) {
     addInfo(id, 'Model was not changed: wait for the agent to finish its current turn.');
     return false;
   }
-  const previous = proj.model || '';
+  const engine = projectEngine(proj);
+  const key = engineModelKey(engine);
+  const previous = proj[key] || '';
   try {
     // Persist and publish only after the live CLI accepts the choice. In
     // particular setModel may reject newer models on an older CLI build.
@@ -74,10 +78,10 @@ export async function setModel(value) {
       if (!applied) throw new Error('The agent session changed. Open the model picker again.');
     }
     const current = state.projects.find((item) => item.id === id);
-    if (!current || projectEngine(current) !== 'claude') return false;
-    await deck.updateProject(id, { model: value });
+    if (!current || projectEngine(current) !== engine) return false;
+    await deck.updateProject(id, { [key]: value });
     const saved = state.projects.find((item) => item.id === id);
-    if (saved && projectEngine(saved) === 'claude') saved.model = value;
+    if (saved && projectEngine(saved) === engine) saved[key] = value;
     renderModelChip(proj);
   } catch (error) {
     // No optimistic mutation: a refused model leaves the header and persisted
@@ -154,6 +158,22 @@ async function openCodexModelMenu(proj, chip) {
   else if (choice.startsWith('tier:')) { const tier = choice.slice(5); if (tier !== curT) setCodexServiceTier(tier); }
 }
 
+async function openAcpModelMenu(proj, engine, chip) {
+  const cur = proj[engineModelKey(engine)] || '';
+  const mark = (value) => (cur === value ? '● ' : '   ');
+  const models = await deck.engineModels(engine).catch(() => []);
+  if (!isCurrentPicker(proj, engine)) return;
+  const choice = await promptMenu(chip, [
+    { label: `${mark('')}Default`, value: '' },
+    { sep: true },
+    ...(models.length
+      ? models.map((m) => ({ label: `${mark(m.id)}${m.name}`, value: m.id }))
+      : [{ label: 'Models appear after the session starts', disabled: true, value: null }]),
+  ]);
+  if (choice == null || choice === cur || !isCurrentPicker(proj, engine)) return;
+  setModel(choice);
+}
+
 function isCurrentPicker(project, engine) {
   return state.activeId === project.id && projectEngine(activeProject()) === engine;
 }
@@ -164,6 +184,7 @@ export function initModelPicker() {
     if (!project) return;
     project.model = updated.model || '';
     project.codexModel = updated.codexModel || '';
+    for (const engine of ACP_ENGINES) project[engineModelKey(engine)] = updated[engineModelKey(engine)] || '';
     renderModelChip(project);
   });
   registerUiActions({
@@ -175,6 +196,7 @@ export function initModelPicker() {
     const proj = activeProject();
     if (!proj) return;
     if (projectEngine(proj) === 'codex') return openCodexModelMenu(proj, chip);
+    if (ACP_ENGINES.includes(projectEngine(proj))) return openAcpModelMenu(proj, projectEngine(proj), chip);
     const cur = proj.model || '';
     const currentEffort = proj.claudeEffort || 'high';
     const mark = (selected, value) => (selected === value ? '● ' : '   ');
