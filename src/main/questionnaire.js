@@ -36,6 +36,15 @@ export const DECK_CHAT_WIDGETS_PROMPT = [
   '- On the phone a widget shows as a snapshot first; a tap opens it interactive. Put the key numbers in the initial state, and keep the chat text complete without the widget.',
 ].join('\n');
 
+export const DECK_TASK_BOARD_PROMPT = [
+  'Task board in Helmdeck:',
+  '- When the user asks what tasks they have, or your answer lists separate pieces of work that the user will handle one by one, put them on the board: end the answer with one ```tasks block that holds a JSON array. Helmdeck shows the block as task cards, so do not repeat the same list or table in the text. Write only your conclusions there.',
+  '- Example: [{"key":"ABC-12","title":"Bank filter","url":"https://tracker/ABC-12","summary":"The API is ready. The frontend must pass the bank parameter.","steps":["Analyze","Implement","Check","Close"],"step":2,"state":"active"}]. Use the language of the user for title, summary, and steps. Give 2-6 short steps; step is the number of the current one. state is "active", or "waiting" when the task waits for another person.',
+  '- summary must be enough to continue later without a new analysis: facts, decisions, and what is left. Never put secrets there.',
+  '- A message that starts with [Helmdeck task: …] is about that task only. Continue from its card instead of repeating the analysis. When facts, decisions, or the remaining work changed, end the answer with a ```tasks block that holds only this task: the same key (or the same title when it has no key) and the new summary.',
+  '- Send only new or changed tasks. The user moves, closes, and removes tasks in the app; do not claim that you did it.',
+].join('\n');
+
 export const DECK_SUBAGENT_DELEGATION_PROMPT = [
   'Subagent delegation (only when it pays off):',
   '- Every subagent rereads its own context, so delegation costs tokens. Do small tasks directly: a handful of tool calls, a lookup whose target you know, a short edit, or a short answer.',
@@ -64,6 +73,8 @@ export function withDeckQuestionnairePrompt(systemPrompt = '', { delegation = tr
     DECK_SIMPLE_IMPLEMENTATION_PROMPT,
     DECK_CHAT_FILES_PROMPT,
     DECK_CHAT_WIDGETS_PROMPT,
+    // A restricted session answers with its own tools only: no subagents, no task board.
+    delegation ? DECK_TASK_BOARD_PROMPT : '',
     delegation ? DECK_SUBAGENT_DELEGATION_PROMPT : '',
     DECK_OUTPUT_STYLE_PROMPT,
     systemPrompt,

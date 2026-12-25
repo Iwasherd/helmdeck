@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
+import { DECK_TASK_BOARD_PROMPT } from './questionnaire.js';
 import { AcpManager, grokAccount, subscriptionEnv } from './acp.js';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
@@ -78,7 +79,7 @@ describe('ACP engine', () => {
     expect(events.at(-1).type).toBe('result');
     const prompts = agent.received.filter((m) => m.method === 'session/prompt').map((m) => m.params.prompt);
     expect(prompts[0]).toEqual([{ type: 'text', text: 'Hi' }]);
-    expect(agent.received.find((m) => m.method === 'session/new').params._meta).toEqual({ rules: 'Be brief' });
+    expect(agent.received.find((m) => m.method === 'session/new').params._meta).toEqual({ rules: `${DECK_TASK_BOARD_PROMPT}\n\nBe brief` });
     expect(prompts[1]).toEqual([{ type: 'text', text: 'Again' }]);
     expect(await manager.listModels()).toEqual([{ id: 'm1', name: 'One' }, { id: 'm2', name: 'Two' }]);
   });
@@ -90,7 +91,7 @@ describe('ACP engine', () => {
     await manager.send('p1', 'Again');
     await settle();
     const prompts = agent.received.filter((m) => m.method === 'session/prompt').map((m) => m.params.prompt.map((b) => b.text));
-    expect(prompts).toEqual([['<system-instructions>\nBe brief\n</system-instructions>', 'Hi'], ['Again']]);
+    expect(prompts).toEqual([[`<system-instructions>\n${DECK_TASK_BOARD_PROMPT}\n\nBe brief\n</system-instructions>`, 'Hi'], ['Again']]);
   });
 
   it('shows the context size and hides the output of sub-agents', async () => {

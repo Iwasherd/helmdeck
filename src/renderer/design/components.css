@@ -1316,3 +1316,10 @@
 .chat-widget-overlay .chat-widget-full { width: min(1100px, 100%); height: 100%; border: 0; background: transparent; color-scheme: normal; }
 .chat-widget-overlay .chat-widget-close { position: absolute; top: 10px; right: 16px; width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .12); color: #fff; font-size: 16px; cursor: pointer; }
 .deck-shell .msg .prose .chat-widget-pending { padding: 14px 16px; border: 1px dashed var(--border, #2a2f37); border-radius: 14px; color: var(--muted, #9aa3ae); font-size: 13px; }
+
+/* Task cards from ```tasks blocks (features/chat/task-cards.js) */
+.deck-shell .msg .prose .chat-tasks { display: grid; gap: 6px; margin: 10px 0; max-width: 720px; }
+.deck-shell .msg .prose .chat-task { padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.deck-shell .msg .prose .chat-task-head { font-weight: 600; }
+.deck-shell .msg .prose .chat-task-key { margin-right: 10px; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--accent); }
+.deck-shell .msg .prose .chat-task-meta { font-size: 13px; color: var(--ink-3); }

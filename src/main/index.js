@@ -70,6 +70,7 @@ import { createSecureGateway } from './secure-gateway-mcp.js';
 import { Classifier } from './classifier.js';
 import { TopicClassifier } from './topic-classifier.js';
 import { createTopicStore } from './topic-store.js';
+import { createTaskBoard } from './task-board.js';
 import { kbAll, kbVisible, kbGet, kbSave, kbPatch, kbRemove, kbSearch, kbCollections, kbGraph, kbClusters, kbWarm, kbAnonymize } from './kb.js';
 import { ensureService, transcribe, stopService, sttStatus, watchExistingService, isLocalSttUrl } from './stt.js';
 import { RemoteDictationStreams } from './remote-dictation.js';
@@ -475,6 +476,7 @@ function forwardSessionEvent(projectId, event) {
   remoteAgentStates.set(projectId, next);
   win?.webContents.send('session:event', projectId, clean);
   broadcastRemoteEvent(projectId, 'session:event', clean);
+  try { taskBoard.handleEvent(projectId, clean); } catch (err) { console.error('[tasks] board update failed:', err?.message || err); }
   broadcastRemoteAgentState(projectId, currentRemoteAgentState(projectId));
 }
 
@@ -776,6 +778,11 @@ function broadcastRemoteEvent(projectId, event, data) {
   remoteRelay?.broadcastEvent(projectId, event, clean, metadata);
   return metadata.sequence || 0;
 }
+
+// Tasks the agent puts on the board, shown in the Tasks tab of the phone app.
+const taskBoard = createTaskBoard(join(app.getPath('userData'), 'project-boards'), {
+  onChange: (projectId, snapshot) => broadcastRemoteEvent(projectId, 'tasks:changed', snapshot),
+});
 
 function broadcastRemoteAgentState(projectId, state) {
   const previous = publishedRemoteAgentStates.get(projectId);
@@ -1878,7 +1885,11 @@ const remoteHandlers = {
   },
   'engine.switch': async ({ projectId, target, mode = 'full' }) =>
     switchProjectEngine({ projectId, target, mode, source: 'mobile' }),
-  'chat.send': async ({ projectId, text, attachments = [], clientMessageId = '', force = false }, { deviceId } = {}) => {
+  'tasks.list': async ({ projectId }) => taskBoard.snapshot(projectById(projectId).id),
+  'tasks.messages': async ({ projectId, taskId }) => ({ messages: taskBoard.messages(projectById(projectId).id, taskId) }),
+  'tasks.update': async ({ projectId, taskId, patch }) => taskBoard.update(projectById(projectId).id, taskId, patch),
+  'tasks.remove': async ({ projectId, taskId }) => taskBoard.remove(projectById(projectId).id, taskId),
+  'chat.send': async ({ projectId, text, attachments = [], clientMessageId = '', force = false, taskId = '' }, { deviceId } = {}) => {
     const receiptKey = clientMessageId ? `${deviceId || 'unknown'}:${clientMessageId}` : '';
     if (receiptKey && remoteMessageReceipts.has(receiptKey)) {
       return { ok: true, duplicate: true, clientMessageId };
@@ -1886,15 +1897,16 @@ const remoteHandlers = {
     const project = projectById(projectId);
     await ensureRemoteSession(project);
     const prepared = prepareRemoteAttachments(project.dir, attachments, clientMessageId);
+    const label = remoteUserLabel(text, attachments);
+    const taskCard = taskBoard.beginTurn(projectId, taskId, { id: clientMessageId, text: label });
     const body = consumeRemoteHandoffSeed(
       projectId,
-      appendStoredFilesToPrompt(text, prepared.storedFiles),
+      [taskCard, appendStoredFilesToPrompt(text, prepared.storedFiles)].filter(Boolean).join('\n\n'),
     );
     const imageBlocks = prepared.imageBlocks;
     const content = imageBlocks.length
       ? [...(body ? [{ type: 'text', text: body }] : []), ...imageBlocks]
       : body;
-    const label = remoteUserLabel(text, attachments);
     const remoteUserEvent = sanitize({
       type: 'deck:remote-user',
       text: label,
@@ -1984,7 +1996,8 @@ const remoteHandlers = {
     terminals.detach(projectId);
     return { ok: true };
   },
-  'stt.status': async () => sttStatus(),
+  // The phone shows who writes the text, so it also needs the selected engine.
+  'stt.status': async () => ({ ...(await sttStatus()), engine: getDictationEngine() }),
   // Starting can take longer than the phone's RPC timeout: start in the background.
   'stt.start': async () => {
     startSttInBackground();
@@ -3759,12 +3772,14 @@ ipcMain.handle('session:start', async (_e, projectId, { resume, systemPrompt, mo
 });
 
 ipcMain.handle('session:send', (_e, projectId, text) => {
+  taskBoard.beginTurn(projectId, '');
   const content = contentWithFreshTaskContext(projectId, consumeRemoteHandoffSeed(projectId, text));
   noteUsagePrompt(projectId, content);
   return engineFor(projectId).send(projectId, content);
 });
 
 ipcMain.handle('session:steer', (_e, projectId, text) => {
+  taskBoard.beginTurn(projectId, '');
   const engine = engineFor(projectId);
   const content = contentWithFreshTaskContext(projectId, consumeRemoteHandoffSeed(projectId, text));
   noteUsagePrompt(projectId, content);

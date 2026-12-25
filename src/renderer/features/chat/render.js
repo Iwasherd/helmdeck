@@ -7,6 +7,7 @@ import DOMPurify from 'dompurify';
 import { shortModelName } from '../../lib/model-name.js';
 import CodeBlock from './CodeBlock.svelte';
 import { isLocalImageSrc } from './local-images.js';
+import { renderTaskCardsIn } from './task-cards.js';
 import { endsInsideFence, liveWidgets, moveNode, renderWidgetsIn } from './widgets.js';
 
 if (typeof marked !== 'undefined') marked.setOptions({ gfm: true, breaks: true });
@@ -69,6 +70,7 @@ export function renderMarkdown(el, text) {
     const tpl = document.createElement('template');
     tpl.innerHTML = sanitizeMarkdownHtml(marked.parse(text || ''));
     loadLocalImages(tpl.content);
+    renderTaskCardsIn(tpl.content, { openFence });
     replaceKeepingWidgets(el, tpl.content, openFence);
   } catch {
     el.textContent = text;

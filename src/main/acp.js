@@ -4,6 +4,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { engineLabel } from '../shared/engines.js';
+import { DECK_TASK_BOARD_PROMPT } from './questionnaire.js';
 import { AGENT_RUNTIMES, agentEnv, which } from './agent-updates.js';
 import { acpModels, acpPermissionOutcome, acpPrompt, createAcpTranslator } from './acp-translate.js';
 
@@ -146,7 +147,8 @@ export class AcpManager {
     }
   }
 
-  async _start(session, project, { resume = false, model = '', systemPrompt = '' }) {
+  async _start(session, project, { resume = false, model = '', systemPrompt: projectPrompt = '' }) {
+    const systemPrompt = [DECK_TASK_BOARD_PROMPT, projectPrompt].filter(Boolean).join('\n\n');
     // The secure data gateway works through Claude hooks and Codex tools. This engine has
     // neither, so it could send protected data to the model.
     if (this.isRestricted(project)) {
