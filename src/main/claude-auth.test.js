@@ -33,6 +33,19 @@ describe('Claude OAuth helpers', () => {
     expect(status.sevenDay).toMatchObject({ utilization: 44, resetsAt: '2026-08-20T09:00:00Z' });
   });
 
+  it('sends at most one limit request in 30 seconds, also for a manual refresh', async () => {
+    let currentTime = 1_000;
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ five_hour: { utilization: 5 } }) });
+    const refresh = () => claudeUsageStatus({ fetchImpl, force: true, token: 'test-token', now: () => currentTime });
+    await refresh();
+    currentTime += 29_000;
+    await refresh();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    currentTime += 1_000;
+    await refresh();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the last successful limit sample when Anthropic returns 429', async () => {
     let currentTime = 1_000;
     const fetchImpl = vi.fn()

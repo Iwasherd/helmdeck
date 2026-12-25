@@ -37,6 +37,8 @@ const MAX_HISTORY_FILE_BYTES = 16 * 1024 * 1024;
 const DEFAULT_SESSION_BUCKET_BYTES = 128 * 1024 * 1024;
 const AUTH_STDERR_DEDUP_MS = 60 * 1000;
 const RATE_LIMITS_TTL_MS = 60 * 1000;
+// A manual refresh skips the normal cache, but it must not send requests more often than this.
+const RATE_LIMITS_FORCED_TTL_MS = 30 * 1000;
 const exec = promisify(execFile);
 
 export function dynamicToolsInstructions(tools = []) {
@@ -881,7 +883,7 @@ export class CodexManager {
   // a control-plane request and does not start a model turn or consume model tokens.
   async rateLimits({ force = false, now = () => Date.now() } = {}) {
     const currentTime = Number(now());
-    if (!force && this.rateLimitsCache && currentTime - this.rateLimitsCacheAt < RATE_LIMITS_TTL_MS) {
+    if (this.rateLimitsCache && currentTime - this.rateLimitsCacheAt < (force ? RATE_LIMITS_FORCED_TTL_MS : RATE_LIMITS_TTL_MS)) {
       return this.rateLimitsCache;
     }
     await this._ensureReady();

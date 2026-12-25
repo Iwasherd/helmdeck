@@ -811,6 +811,7 @@ describe('CodexManager status', () => {
       rateLimits: { limitId: 'codex' },
     });
     await manager.rateLimits({ now: () => 30_000 });
+    await manager.rateLimits({ force: true, now: () => 30_500 });
     await manager.rateLimits({ force: true, now: () => 31_000 });
 
     expect(manager._ensureReady).toHaveBeenCalledTimes(2);

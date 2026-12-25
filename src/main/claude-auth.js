@@ -6,6 +6,8 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 const USAGE_TTL_MS = 60 * 1000;
+// A manual refresh skips the normal cache, but it must not send requests more often than this.
+const USAGE_FORCED_TTL_MS = 30 * 1000;
 const DEFAULT_RATE_LIMIT_BACKOFF_MS = 5 * 60 * 1000;
 let usageCache = null;
 let usageCacheAt = 0;
@@ -87,7 +89,7 @@ export async function claudeUsageStatus({
   now = () => Date.now(),
 } = {}) {
   const currentTime = Number(now());
-  if (!force && usageCache && currentTime - usageCacheAt < USAGE_TTL_MS) return usageCache;
+  if (usageCache && currentTime - usageCacheAt < (force ? USAGE_FORCED_TTL_MS : USAGE_TTL_MS)) return usageCache;
   if (usageRetryAt > currentTime) {
     if (usageCache) {
       return staleUsage(usageCache, {
