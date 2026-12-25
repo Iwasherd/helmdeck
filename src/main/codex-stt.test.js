@@ -18,6 +18,11 @@ describe('createCodexTranscriber', () => {
     expect(existsSync(path)).toBe(false);
   });
 
+  it('returns no text when nobody speaks', async () => {
+    const runOneShot = async () => ({ output: '[no speech]' });
+    expect(await createCodexTranscriber({ runOneShot })(Buffer.from('wav'))).toBe('');
+  });
+
   it('names no language for automatic detection', () => {
     expect(transcriptionInstructions('')).toContain('in the spoken language with punctuation');
   });

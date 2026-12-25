@@ -4,6 +4,11 @@
   import { prefs, STT_LANGS, setSttLanguage } from './model.svelte.js';
   import { pairingQrText } from './pairing-qr.js';
 
+  const DICTATION_ENGINES = {
+    openai: { label: 'OpenAI', hint: 'Codex writes the text in blocks on the ChatGPT subscription. Whisper stays off.' },
+    both: { label: 'Whisper + OpenAI', hint: 'Whisper shows the text live, then Codex replaces it with a more exact one.' },
+    whisper: { label: 'Whisper', hint: 'The Whisper service only. No audio goes to OpenAI.' },
+  };
   const EMPTY_REMOTE = {
     enabled: false,
     desktopId: '',
@@ -14,7 +19,7 @@
     audit: [],
   };
 
-  let dictRefine = $state(true);
+  let dictEngine = $state('openai');
   let remote = $state({ ...EMPTY_REMOTE });
   let relay = $state({ url: '', connected: false, sessions: [] });
   let localRelay = $state({ running: false, urls: [] });
@@ -97,7 +102,7 @@
 
   onMount(() => {
     refreshRemote();
-    window.deck?.dictRefine?.().then((enabled) => { dictRefine = enabled; });
+    window.deck?.dictEngine?.().then((engine) => { dictEngine = engine; });
     const off = window.deck?.onRemoteEvent?.(() => refreshRemote());
     return () => off?.();
   });
@@ -124,23 +129,17 @@
     </select>
   </label>
 
-  <div class="settings-section">
-    <div class="settings-section-head">
-      <div class="settings-main">
-        <span class="settings-label">Refine dictation with OpenAI</span>
-        <span class="settings-hint">Whisper shows the text live, then Codex replaces it with a more exact one. Uses the ChatGPT subscription, also for dictation from the phone.</span>
-      </div>
-      <button
-        class:danger={dictRefine}
-        disabled={!window.deck?.setDictRefine}
-        onclick={async () => { dictRefine = await window.deck.setDictRefine(!dictRefine); }}
-        title={dictRefine ? 'Keep the Whisper text only' : 'Refine the text with OpenAI'}
-      >
-        <span class={dictRefine ? 'i-lucide-toggle-right' : 'i-lucide-toggle-left'}></span>
-        {dictRefine ? 'On' : 'Off'}
-      </button>
-    </div>
-  </div>
+  <label class="settings-row">
+    <span class="settings-main">
+      <span class="settings-label">Speech recognition</span>
+      <span class="settings-hint">{DICTATION_ENGINES[dictEngine]?.hint} Also for dictation from the phone.</span>
+    </span>
+    <select value={dictEngine} disabled={!window.deck?.setDictEngine} onchange={async (e) => { dictEngine = await window.deck.setDictEngine(e.currentTarget.value); }}>
+      {#each Object.entries(DICTATION_ENGINES) as [value, engine] (value)}
+        <option {value}>{engine.label}</option>
+      {/each}
+    </select>
+  </label>
 
   <div class="settings-section">
     <div class="settings-section-head">

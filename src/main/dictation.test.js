@@ -72,7 +72,7 @@ describe('DictationManager refining', () => {
     manager.pushPcm16(pcm(ms, 0.3));
     manager.pushPcm16(pcm(600, 0));
   };
-  const setup = (refine, transcribe = async () => 'draft') => {
+  const setup = (refine, transcribe = async () => 'draft', useWhisper = () => true) => {
     const events = [];
     const texts = new Map();
     const manager = new DictationManager({
@@ -82,6 +82,7 @@ describe('DictationManager refining', () => {
       },
       transcribe,
       getRefiner: () => refine,
+      useWhisper,
     });
     manager.start('ru', { capture: 'external' });
     return { manager, events, text: () => [...texts.values()].filter(Boolean).join(' ') };
@@ -118,6 +119,25 @@ describe('DictationManager refining', () => {
     expect(text()).toBe('draft');
     expect(events.filter((e) => e.channel === 'dict:error').map((e) => e.message))
       .toEqual([expect.stringContaining('usage limit reached')]);
+  });
+
+  it('writes the text without Whisper when Whisper is off', async () => {
+    const transcribe = vi.fn();
+    const { manager, text } = setup(async () => 'Exact text.', transcribe, () => false);
+    phrase(manager);
+    await manager.stop();
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(text()).toBe('Exact text.');
+  });
+
+  it('continues with the next block after an error when Whisper is off', async () => {
+    const refine = vi.fn().mockRejectedValueOnce(new Error('timed out')).mockResolvedValueOnce('second');
+    const { manager, events, text } = setup(refine, vi.fn(), () => false);
+    for (let i = 0; i < 4; i++) phrase(manager, 5000);
+    await vi.waitFor(() => expect(events.some((e) => e.channel === 'dict:error')).toBe(true));
+    phrase(manager);
+    await manager.stop();
+    expect(text()).toBe('second');
   });
 
   it('ignores refined text when the drafts show that nothing was said', async () => {

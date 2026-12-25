@@ -660,7 +660,7 @@ function updateDictStatus() {
   if (dictActive) {
     showSttStatus(pendingSegments > 0
       ? `🎙 Dictating… (recognizing ${pendingSegments})`
-      : '🎙 Dictating — text appears live. Ctrl+M or click to stop.');
+      : '🎙 Dictating. Ctrl+M or click to stop.');
   } else if (pendingSegments > 0) {
     showSttStatus('Finishing the text…');
   } else {

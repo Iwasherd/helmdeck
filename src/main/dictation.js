@@ -66,11 +66,12 @@ function buildWav(pcm) {
 }
 
 export class DictationManager {
-  constructor({ emit, transcribe = sttTranscribe, getRefiner = () => null }) {
+  constructor({ emit, transcribe = sttTranscribe, getRefiner = () => null, useWhisper = () => true }) {
     this.emit = emit; // (channel, payload)
     this.transcribe = transcribe;
     // Returns a slower, more exact (wav, lang) => text, or null when it is turned off.
     this.getRefiner = getRefiner;
+    this.useWhisper = useWhisper; // false: no drafts, the refiner alone writes the text
     this.latest = null; // the newest recording; late results of older ones are dropped
     this.proc = null;
     this.pipeline = null;
@@ -142,7 +143,8 @@ export class DictationManager {
     };
 
     let refine = this.getRefiner();
-    let block = []; // phrases that wait for the refiner: { id, pcm, text: Promise }
+    const drafting = !refine || this.useWhisper();
+    let block = []; // phrases that wait for the refiner: { id, pcm, text: Promise of the draft or null }
     const jobs = new Set();
 
     const emitFinal = (id, text) => {
@@ -164,8 +166,11 @@ export class DictationManager {
       if (!speech || segMs < MIN_SEGMENT_MS || voicedMs < MIN_VOICED_MS) return;
       const pcm = voicedAudio();
       const id = segId;
-      const text = this.transcribe(buildWav(pcm), lang).then((t) => (t || '').trim());
-      track(id, text.then((t) => emitFinal(id, t)));
+      let text = null;
+      if (drafting) {
+        text = this.transcribe(buildWav(pcm), lang).then((t) => (t || '').trim());
+        track(id, text.then((t) => emitFinal(id, t)));
+      }
       if (!refine) return;
       block.push({ id, pcm, text });
       if (block.reduce((bytes, phrase) => bytes + phrase.pcm.length, 0) >= (REFINE_BLOCK_MS * RATE * 2) / 1000) refineBlock();
@@ -180,12 +185,13 @@ export class DictationManager {
       track(phrases[0].id, (async () => {
         const [result, ...drafts] = await Promise.allSettled([refined, ...phrases.map((phrase) => phrase.text)]);
         if (result.status === 'rejected') {
+          if (!drafting) throw new Error(`OpenAI did not recognize the speech. ${result.reason?.message || result.reason}`);
           if (!refine) return; // reported once for the whole recording
           refine = null;
           throw new Error(`OpenAI did not refine the text, the Whisper text stays. ${result.reason?.message || result.reason}`);
         }
         const text = result.value.trim();
-        const nothingSaid = drafts.every((draft) => draft.status === 'fulfilled' && !draft.value);
+        const nothingSaid = drafting && drafts.every((draft) => draft.status === 'fulfilled' && !draft.value);
         if (!text || nothingSaid) return;
         phrases.forEach((phrase, i) => emitFinal(phrase.id, i ? '' : text));
       })());
@@ -222,7 +228,7 @@ export class DictationManager {
         } else silenceMs += FRAME_MS;
 
         // Live draft of the current segment
-        if (speech && voicedMs >= MIN_VOICED_MS && !interimBusy && sinceInterim >= INTERIM_EVERY_MS && segMs >= 600) {
+        if (drafting && speech && voicedMs >= MIN_VOICED_MS && !interimBusy && sinceInterim >= INTERIM_EVERY_MS && segMs >= 600) {
           interimBusy = true;
           sinceInterim = 0;
           const wav = buildWav(voicedAudio());

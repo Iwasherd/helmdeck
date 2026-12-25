@@ -20,7 +20,7 @@ through an end-to-end encrypted relay, so you can follow and steer your agents f
 | Debugger | Breakpoints and stepping for Node, Bun and Go (CDP and Delve DAP), available to the agent. |
 | Knowledge base | A per-project knowledge base with hybrid (keyword + embedding) search, plus anonymized export. |
 | Secure data gateway | The agent writes SQL and log queries; Helmdeck runs them locally and returns only masked results. See [docs/secure-gateway.md](docs/secure-gateway.md). |
-| Voice | Dictation through a local Whisper service, on the desktop and from the phone. Codex can refine the text on the ChatGPT subscription. |
+| Voice | Dictation on the ChatGPT subscription through Codex, with a local Whisper service, or with both, on the desktop and from the phone. |
 | Remote access | Pair a phone with a QR code. Traffic is end-to-end encrypted; the relay only forwards ciphertext. |
 | Extensions | Load private extensions from `<userData>/extensions/<name>/index.js` without forking the app. |
 

@@ -14,7 +14,7 @@ import {
   listProjects, getProject, getProjectChatRecords, addProject, updateProject, removeProject, getLastOpened, setLastOpened,
   getWindowBounds, setWindowBounds, getPrompts, savePrompts, getAgents, saveAgents,
   loadTraceCache, saveTraceCache, rootProjectId, flushStore, setLastCodexThread,
-  getDictationRefine, setDictationRefine,
+  getDictationEngine, setDictationEngine,
 } from './store.js';
 import { SessionManager, semanticReviewToolPermission, taskMetadataToolPermission, ticketStartToolPermission } from './sessions.js';
 import { CodexManager, semanticReviewApprovalBehavior, taskMetadataApprovalBehavior } from './codex.js';
@@ -1748,11 +1748,13 @@ async function switchProjectEngine({
 }
 
 const codexTranscribe = createCodexTranscriber(codex);
-const dictationRefiner = () => (getDictationRefine() ? codexTranscribe : null);
+const dictationRefiner = () => (getDictationEngine() === 'whisper' ? null : codexTranscribe);
+const dictationUsesWhisper = () => getDictationEngine() !== 'openai';
 
 const remoteDictation = new RemoteDictationStreams({
   getRefiner: dictationRefiner,
-  ensureReady: () => ensureService(),
+  useWhisper: dictationUsesWhisper,
+  ensureReady: async () => { if (dictationUsesWhisper()) await ensureService(); },
   transcribe: (wav, lang) => transcribe(wav, lang),
 });
 
@@ -4100,11 +4102,16 @@ ipcMain.handle('stt:transcribe', async (_e, wavData, lang) => {
 const dictation = new DictationManager({
   emit: (channel, payload) => win?.webContents.send(channel, payload),
   getRefiner: dictationRefiner,
+  useWhisper: dictationUsesWhisper,
 });
-ipcMain.handle('dict:refine:get', () => getDictationRefine());
-ipcMain.handle('dict:refine:set', (_e, enabled) => setDictationRefine(enabled));
+ipcMain.handle('dict:engine:get', () => getDictationEngine());
+ipcMain.handle('dict:engine:set', (_e, engine) => {
+  const next = setDictationEngine(engine);
+  if (next === 'openai') stopService().catch((err) => console.error('[stt] stop failed:', err?.message || err));
+  return next;
+});
 ipcMain.handle('dict:start', async (_e, lang) => {
-  await ensureService((msg) => win?.webContents.send('stt:status', msg));
+  if (dictationUsesWhisper()) await ensureService((msg) => win?.webContents.send('stt:status', msg));
   return dictation.start(lang || 'ru', { capture: process.platform === 'darwin' ? 'renderer' : 'native' });
 });
 ipcMain.handle('dict:stop', () => dictation.stop());

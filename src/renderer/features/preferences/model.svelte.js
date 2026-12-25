@@ -2,12 +2,12 @@
 // and keeps preferences shared across projects.
 export const STT_LANG_KEY = 'deck.sttLanguage';
 export const STT_LANGS = [
-  { value: 'ru', label: 'Russian', hint: 'Force Whisper to Russian; best for current dictation flow.' },
-  { value: 'en', label: 'English', hint: 'Force Whisper to English.' },
-  { value: 'es', label: 'Spanish', hint: 'Force Whisper to Spanish.' },
-  { value: 'uk', label: 'Ukrainian', hint: 'Force Whisper to Ukrainian.' },
-  { value: 'pl', label: 'Polish', hint: 'Force Whisper to Polish.' },
-  { value: 'cs', label: 'Czech', hint: 'Force Whisper to Czech.' },
+  { value: 'ru', label: 'Russian', hint: 'Recognize speech as Russian.' },
+  { value: 'en', label: 'English', hint: 'Recognize speech as English.' },
+  { value: 'es', label: 'Spanish', hint: 'Recognize speech as Spanish.' },
+  { value: 'uk', label: 'Ukrainian', hint: 'Recognize speech as Ukrainian.' },
+  { value: 'pl', label: 'Polish', hint: 'Recognize speech as Polish.' },
+  { value: 'cs', label: 'Czech', hint: 'Recognize speech as Czech.' },
 ];
 
 function stored(key, fallback) {

@@ -284,15 +284,18 @@ export function removeProject(id) {
   scheduleStore();
 }
 
-// Dictation text is refined on the ChatGPT subscription unless the user turned it off.
-export function getDictationRefine() {
-  return ensureStore().dictationRefine !== false;
+// Who writes dictated text: OpenAI on the ChatGPT subscription, the Whisper service, or both.
+const DICTATION_ENGINES = ['openai', 'both', 'whisper'];
+
+export function getDictationEngine() {
+  const engine = ensureStore().dictationEngine;
+  return DICTATION_ENGINES.includes(engine) ? engine : 'openai';
 }
 
-export function setDictationRefine(enabled) {
-  ensureStore().dictationRefine = !!enabled;
+export function setDictationEngine(engine) {
+  ensureStore().dictationEngine = engine;
   scheduleStore();
-  return !!enabled;
+  return getDictationEngine();
 }
 
 export function getWindowBounds() {
