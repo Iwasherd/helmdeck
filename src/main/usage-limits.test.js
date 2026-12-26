@@ -53,4 +53,21 @@ describe('usage limits', () => {
       windows: [{ utilization: 44 }],
     });
   });
+
+  it('adds the Grok period only for a signed-in account and keeps its last sample', async () => {
+    const store = new UsageStore(new DatabaseSync(':memory:'));
+    const load = (grokLimits) => loadUsageLimits({
+      store, now: () => 500, grokLimits,
+      claudeUsage: async () => ({ fetchedAt: 1 }), codexRateLimits: async () => ({}),
+    });
+    expect(await load(async () => null)).not.toHaveProperty('grok');
+    const end = '2027-01-01T12:37:13+00:00';
+    const config = { currentPeriod: { type: 'USAGE_PERIOD_TYPE_WEEKLY', end }, isUnifiedBillingUser: true };
+    const window = { id: 'grok:period', label: 'Grok 7-day', windowDurationMins: 10_080, resetsAt: end };
+    expect((await load(async () => ({ plan: 'SuperGrok', config }))).grok.windows).toEqual([{ ...window, utilization: 0 }]);
+    expect((await load(async () => ({ plan: 'SuperGrok', config: { ...config, creditUsagePercent: 7 } }))).grok)
+      .toMatchObject({ planType: 'SuperGrok', stale: false, windows: [{ ...window, utilization: 7 }] });
+    expect((await load(async () => { throw new Error('offline'); })).grok)
+      .toMatchObject({ stale: true, error: { message: 'offline' }, windows: [{ utilization: 7 }] });
+  });
 });

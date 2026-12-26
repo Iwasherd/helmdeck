@@ -97,19 +97,47 @@ async function initialize(connection) {
   return { signedIn: true, plan: auth._meta?.subscription_tier || '' };
 }
 
-// The plan of the signed-in Grok account. The CLI has no command for it; no model turn runs.
-export async function grokAccount(path, { spawn = nodeSpawn, timeoutMs = 30_000 } = {}) {
+// Asks the Grok CLI about the account; no model turn runs.
+async function askGrok(path, ask, { spawn = nodeSpawn, timeoutMs = 30_000 } = {}) {
   const child = spawn(path, ACP_RUNTIMES.grok.args, { env: subscriptionEnv('grok'), stdio: ['pipe', 'pipe', 'ignore'] });
   const connection = new Connection(child, { onRequest: () => ({}), onNotification: () => {} });
   const timer = setTimeout(() => connection.close(new Error('Grok did not answer in time')), timeoutMs);
   child.on('error', (error) => connection.close(error));
   child.on('exit', () => connection.close(new Error('Grok stopped during the check')));
   try {
-    return await initialize(connection);
+    return await ask(connection);
   } finally {
     clearTimeout(timer);
     child.kill();
   }
+}
+
+// The plan of the signed-in Grok account. The CLI has no command for it.
+export const grokAccount = (path, options) => askGrok(path, initialize, options);
+
+const GROK_LIMITS_TTL_MS = 5 * 60 * 1000; // each request starts the CLI, and the window is a week
+const GROK_LIMITS_FORCED_TTL_MS = 30 * 1000;
+
+// Returns ({ force }) => the data of the CLI's /usage screen, or null without a Grok sign-in.
+// `grok usage` cannot print it yet, so this uses the extension method behind that screen.
+export function createGrokLimits({ findBinary = which, spawn = nodeSpawn, now = Date.now } = {}) {
+  let cache = null; // { at, result: Promise }
+  const read = async () => {
+    const path = await findBinary('grok');
+    if (!path) return null;
+    return askGrok(path, async (connection) => {
+      const { signedIn, plan } = await initialize(connection);
+      return signedIn ? { plan, ...await connection.request('_x.ai/billing', {}) } : null;
+    }, { spawn });
+  };
+  return ({ force = false } = {}) => {
+    const age = cache ? now() - cache.at : Infinity;
+    if (age < (force ? GROK_LIMITS_FORCED_TTL_MS : GROK_LIMITS_TTL_MS)) return cache.result;
+    const entry = { at: now(), result: read() };
+    cache = entry;
+    entry.result.catch(() => { if (cache === entry) cache = null; });
+    return entry.result;
+  };
 }
 
 export class AcpManager {

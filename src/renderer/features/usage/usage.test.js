@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cacheDiagnosis, cacheUsageStats, usageLimitNotice, usageLimitWindows } from './usage.js';
+import { cacheDiagnosis, cacheUsageStats, usageChipText, usageLimitNotice, usageLimitWindows } from './usage.js';
+import { usageStore } from './model.svelte.js';
 
 describe('usage cache diagnostics', () => {
   it('does not call missing provider cache data low reuse', () => {
@@ -71,6 +72,16 @@ describe('usage cache diagnostics', () => {
       expect.objectContaining({ label: 'Codex 7-day', planType: 'pro' }),
       expect.objectContaining({ label: 'Codex Spark 5-hour', planType: 'pro' }),
     ]);
+  });
+
+  it('shows the Grok window in the list and in the header chip', () => {
+    usageStore.limits = {
+      claude: {}, codex: { windows: [] },
+      grok: { planType: 'SuperGrok', windows: [{ id: 'grok:period', label: 'Grok 7-day', windowDurationMins: 10_080, utilization: 3 }] },
+    };
+    expect(usageLimitWindows(usageStore.limits, 'grok')).toEqual([expect.objectContaining({ label: 'Grok 7-day', planType: 'SuperGrok' })]);
+    expect(usageChipText('none', 'grok')).toBe('7d 3%');
+    usageStore.limits = null;
   });
 
   it('reports provider-specific stale limit failures', () => {

@@ -59,7 +59,7 @@ import { claudeModels } from './claude-models.js';
 import { createRemoteModelHandlers } from './remote-models.js';
 import { claudeUsageStatus } from './claude-auth.js';
 import { agentRuntimesStatus, installAgentRuntime, updateAgentRuntime } from './agent-updates.js';
-import { createAcpEngines } from './acp.js';
+import { createAcpEngines, createGrokLimits } from './acp.js';
 import { createIntegrations } from './integrations.js';
 import { DictationManager } from './dictation.js';
 import { createBrowserMcp } from './browser.js';
@@ -3923,12 +3923,15 @@ ipcMain.handle('engine:switch', (_e, projectId, target, mode = 'full', records =
 ipcMain.handle('engine:models', (_e, engine) => (engine === 'claude' ? claudeModels() : engines[engine].listModels()));
 
 function usageFilters(input = {}) {
+const grokLimits = createGrokLimits();
+
   const range = input.range === 'all' ? 'all' : Math.max(1, Math.min(365, Number(input.range) || 7));
   return {
     since: range === 'all' ? 0 : Date.now() - range * 24 * 60 * 60 * 1000,
     projectId: input.projectId || '',
     engine: isEngine(input.engine) ? input.engine : '',
     limit: input.limit,
+    grokLimits,
     offset: input.offset,
   };
 }

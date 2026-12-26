@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { DECK_TASK_BOARD_PROMPT } from './questionnaire.js';
-import { AcpManager, grokAccount, subscriptionEnv } from './acp.js';
+import { AcpManager, createGrokLimits, grokAccount, subscriptionEnv } from './acp.js';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
@@ -121,6 +121,37 @@ describe('ACP engine', () => {
     expect(await grokAccount('/bin/grok', { spawn: () => fakeAgent() })).toEqual({ signedIn: false });
     const silent = fakeAgent({ initialize: () => new Promise(() => {}) });
     await expect(grokAccount('/bin/grok', { spawn: () => silent, timeoutMs: 20 })).rejects.toThrow('in time');
+  });
+
+  it('reads the Grok limits without a model turn and keeps them for a while', async () => {
+    let time = 0;
+    const billing = { config: { creditUsagePercent: 4 } };
+    const spawn = vi.fn(() => fakeAgent({
+      initialize: () => ({ authMethods: [{ id: 'cached_token' }] }),
+      authenticate: () => ({ _meta: { subscription_tier: 'SuperGrok' } }),
+      '_x.ai/billing': () => billing,
+    }));
+    const limits = createGrokLimits({ findBinary: async () => '/bin/grok', spawn, now: () => time });
+    const [first, second] = await Promise.all([limits(), limits({ force: true })]);
+    expect(first).toEqual({ plan: 'SuperGrok', ...billing });
+    expect(second).toBe(first);
+    time = 31_000;
+    await limits();
+    expect(spawn).toHaveBeenCalledTimes(1);
+    await limits({ force: true });
+    expect(spawn).toHaveBeenCalledTimes(2);
+    expect(spawn.mock.results[1].value.received.map((m) => m.method)).toEqual(['initialize', 'authenticate', '_x.ai/billing']);
+  });
+
+  it('has no Grok limits without the CLI or a sign-in and asks again after an error', async () => {
+    expect(await createGrokLimits({ findBinary: async () => '' })()).toBeNull();
+    const findBinary = async () => '/bin/grok';
+    expect(await createGrokLimits({ findBinary, spawn: () => fakeAgent() })()).toBeNull();
+    const spawn = vi.fn(() => fakeAgent({ initialize: () => { throw new Error('offline'); } }));
+    const limits = createGrokLimits({ findBinary, spawn });
+    await expect(limits()).rejects.toThrow('offline');
+    await expect(limits()).rejects.toThrow('offline');
+    expect(spawn).toHaveBeenCalledTimes(2);
   });
 
   it('resumes the saved session without replacing it', async () => {

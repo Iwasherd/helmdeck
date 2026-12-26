@@ -47,7 +47,7 @@ export function cacheDiagnosis(row = {}) {
 export function usageLimitNotice(status = null) {
   if (!status) return '';
   const providers = status.claude || status.codex
-    ? [['Claude', status.claude], ['Codex', status.codex]]
+    ? [['Claude', status.claude], ['Codex', status.codex], ['Grok', status.grok]]
     : [['Claude', status]];
   return providers.flatMap(([name, provider]) => {
     const error = provider?.error;
@@ -82,9 +82,10 @@ export function usageLimitWindows(status = null, engine = '') {
       { id: 'claude:seven-day', provider: 'claude', label: 'Claude 7-day', ...claude?.sevenDay },
     );
   }
-  if (!engine || engine === 'codex') {
-    for (const window of status.codex?.windows || []) {
-      windows.push({ provider: 'codex', planType: status.codex?.planType || null, ...window });
+  for (const provider of ['codex', 'grok']) {
+    if (engine && engine !== provider) continue;
+    for (const window of status[provider]?.windows || []) {
+      windows.push({ provider, planType: status[provider].planType || null, ...window });
     }
   }
   return windows;
@@ -104,7 +105,7 @@ export function usageChipText(projectId, engine = '') {
   if (live) parts.push(`${formatTokens(totalTokens(live))} tok`);
   for (const window of chipWindows(usageStore.limits, selectedEngine).slice(0, 2)) {
     if (window.utilization == null) continue;
-    const label = selectedEngine === 'codex'
+    const label = selectedEngine !== 'claude'
       ? shortWindow(window.windowDurationMins)
       : window.id.endsWith('five-hour') ? '5h' : '7d';
     parts.push(`${label} ${Math.round(window.utilization)}%`);

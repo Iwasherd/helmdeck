@@ -86,9 +86,10 @@
           {#each state.projects as project (project.id)}<option value={project.id}>{project.name}</option>{/each}
         </select>
         <select aria-label="Engine" value={usageStore.engine} onchange={(e) => setUsageFilter('engine', e.currentTarget.value)}>
-          <option value="">Claude + Codex</option>
+          <option value="">All agents</option>
           <option value="claude">Claude</option>
           <option value="codex">Codex</option>
+          <option value="grok">Grok</option>
         </select>
       </div>
 
