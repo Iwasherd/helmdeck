@@ -10,12 +10,9 @@ const MAX_CHUNK_BYTES = 512 * 1024;
 const MAX_STREAMS_PER_DEVICE = 2;
 
 export class RemoteDictationStreams {
-  constructor({ ensureReady, transcribe, getRefiner, useWhisper, getLive, idleMs = 2 * 60_000, stopWaitMs = 20_000, now = Date.now } = {}) {
-    this.ensureReady = ensureReady;
-    this.transcribe = transcribe;
-    this.getRefiner = getRefiner;
-    this.useWhisper = useWhisper;
-    this.getLive = getLive;
+  constructor({ recognize, openLive, idleMs = 2 * 60_000, stopWaitMs = 20_000, now = Date.now } = {}) {
+    this.recognize = recognize;
+    this.openLive = openLive;
     this.idleMs = idleMs;
     this.stopWaitMs = stopWaitMs;
     this.now = now;
@@ -30,32 +27,17 @@ export class RemoteDictationStreams {
     const stream = {
       id: randomUUID(),
       deviceId,
-      status: 'starting',
+      status: 'ready',
       events: [],
       pending: 0,
       idleWaiters: [],
       lastSeen: this.now(),
       manager: null,
     };
-    stream.ready = Promise.resolve()
-      .then(() => this.ensureReady())
-      .then(() => {
-        stream.status = 'ready';
-      }, (error) => {
-        stream.status = 'error';
-        stream.events.push({ type: 'error', message: String(error?.message || error) });
-      });
     stream.manager = new DictationManager({
       emit: (channel, payload) => this.onEmit(stream, channel, payload),
-      transcribe: async (wav, language) => {
-        await stream.ready;
-        // The start error is already reported once; do not repeat it for every segment.
-        if (stream.status === 'error') return '';
-        return this.transcribe(wav, language);
-      },
-      getRefiner: this.getRefiner,
-      useWhisper: this.useWhisper,
-      getLive: this.getLive,
+      recognize: this.recognize,
+      openLive: this.openLive,
     });
     stream.manager.start(String(lang ?? ''), { capture: 'external' });
     this.streams.set(stream.id, stream);

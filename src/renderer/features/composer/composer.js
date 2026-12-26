@@ -754,7 +754,6 @@ export function initComposer() {
     },
   });
 
-  deck.onSttStatus((msg) => showSttStatus(msg));
   deck.onDictInterim(({ id, text }) => {
     if (!dictActive) return;
     if (!dictParts.has(id)) dictParts.set(id, { text: '' });

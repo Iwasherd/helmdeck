@@ -12,7 +12,6 @@ describe('composer attachments', () => {
     const readDir = vi.fn().mockResolvedValue([]);
     globalThis.deck = {
       readDir,
-      onSttStatus: vi.fn(),
       onDictInterim: vi.fn(),
       onDictFinal: vi.fn(),
       onDictPending: vi.fn(),

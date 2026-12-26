@@ -4,11 +4,6 @@
   import { prefs, STT_LANGS, setSttLanguage } from './model.svelte.js';
   import { pairingQrText } from './pairing-qr.js';
 
-  const DICTATION_ENGINES = {
-    openai: { label: 'OpenAI', hint: 'OpenAI writes the text live on the ChatGPT subscription. Whisper stays off.' },
-    both: { label: 'Whisper + OpenAI', hint: 'Whisper shows the text live, then Codex replaces it with a more exact one.' },
-    whisper: { label: 'Whisper', hint: 'The Whisper service only. No audio goes to OpenAI.' },
-  };
   const EMPTY_REMOTE = {
     enabled: false,
     desktopId: '',
@@ -19,7 +14,6 @@
     audit: [],
   };
 
-  let dictEngine = $state('openai');
   let remote = $state({ ...EMPTY_REMOTE });
   let relay = $state({ url: '', connected: false, sessions: [] });
   let localRelay = $state({ running: false, urls: [] });
@@ -102,7 +96,6 @@
 
   onMount(() => {
     refreshRemote();
-    window.deck?.dictEngine?.().then((engine) => { dictEngine = engine; });
     const off = window.deck?.onRemoteEvent?.(() => refreshRemote());
     return () => off?.();
   });
@@ -125,18 +118,6 @@
     <select value={prefs.sttLanguage} onchange={(e) => setSttLanguage(e.currentTarget.value)}>
       {#each STT_LANGS as lang (lang.value)}
         <option value={lang.value}>{lang.label}</option>
-      {/each}
-    </select>
-  </label>
-
-  <label class="settings-row">
-    <span class="settings-main">
-      <span class="settings-label">Speech recognition</span>
-      <span class="settings-hint">{DICTATION_ENGINES[dictEngine]?.hint} Also for dictation from the phone.</span>
-    </span>
-    <select value={dictEngine} disabled={!window.deck?.setDictEngine} onchange={async (e) => { dictEngine = await window.deck.setDictEngine(e.currentTarget.value); }}>
-      {#each Object.entries(DICTATION_ENGINES) as [value, engine] (value)}
-        <option {value}>{engine.label}</option>
       {/each}
     </select>
   </label>

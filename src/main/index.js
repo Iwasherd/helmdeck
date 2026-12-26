@@ -14,7 +14,6 @@ import {
   listProjects, getProject, getProjectChatRecords, addProject, updateProject, removeProject, getLastOpened, setLastOpened,
   getWindowBounds, setWindowBounds, getPrompts, savePrompts, getAgents, saveAgents,
   loadTraceCache, saveTraceCache, rootProjectId, flushStore, setLastCodexThread,
-  getDictationEngine, setDictationEngine,
 } from './store.js';
 import { SessionManager, semanticReviewToolPermission, taskMetadataToolPermission, ticketStartToolPermission } from './sessions.js';
 import { CodexManager, semanticReviewApprovalBehavior, taskMetadataApprovalBehavior } from './codex.js';
@@ -72,7 +71,6 @@ import { TopicClassifier } from './topic-classifier.js';
 import { createTopicStore } from './topic-store.js';
 import { createTaskBoard } from './task-board.js';
 import { kbAll, kbVisible, kbGet, kbSave, kbPatch, kbRemove, kbSearch, kbCollections, kbGraph, kbClusters, kbWarm, kbAnonymize } from './kb.js';
-import { ensureService, transcribe, stopService, sttStatus, watchExistingService, isLocalSttUrl } from './stt.js';
 import { RemoteDictationStreams } from './remote-dictation.js';
 import { createCodexTranscriber } from './codex-stt.js';
 import { createLiveTranscriber } from './live-stt.js';
@@ -717,7 +715,6 @@ async function startExtensions() {
       steer: (projectId, content) => codex.steer(projectId, content),
       addTools: (tools) => codex.addDynamicTools(tools),
     },
-    stt: { isLocalUrl: isLocalSttUrl, ensureService },
     // Open a project in the window and start its session with the given prompts.
     openProjectSession: (payload) => {
       if (!win || win.isDestroyed()) return;
@@ -1760,23 +1757,12 @@ async function switchProjectEngine({
   return { ok: true, ...payload };
 }
 
-const codexTranscribe = createCodexTranscriber(codex);
-const dictationRefiner = () => (getDictationEngine() === 'whisper' ? null : codexTranscribe);
-const dictationUsesWhisper = () => getDictationEngine() !== 'openai';
-const liveTranscribe = createLiveTranscriber(codex, openSpeechPeer);
-const dictationLive = () => (dictationUsesWhisper() ? null : liveTranscribe);
-
-const remoteDictation = new RemoteDictationStreams({
-  getRefiner: dictationRefiner,
-  useWhisper: dictationUsesWhisper,
-  getLive: dictationLive,
-  ensureReady: async () => { if (dictationUsesWhisper()) await ensureService(); },
-  transcribe: (wav, lang) => transcribe(wav, lang),
-});
-
-function startSttInBackground() {
-  ensureService().catch((err) => console.error('[stt] start failed:', err?.message || err));
-}
+// Dictation on the ChatGPT subscription: live words, and recorded blocks when the live session fails.
+const dictationSpeech = {
+  recognize: createCodexTranscriber(codex),
+  openLive: createLiveTranscriber(codex, openSpeechPeer),
+};
+const remoteDictation = new RemoteDictationStreams(dictationSpeech);
 
 const remoteHandlers = {
   ...createRemoteModelHandlers({
@@ -2000,17 +1986,6 @@ const remoteHandlers = {
   'term.detach': async ({ projectId }) => {
     terminals.detach(projectId);
     return { ok: true };
-  },
-  // The phone shows who writes the text, so it also needs the selected engine.
-  'stt.status': async () => ({ ...(await sttStatus()), engine: getDictationEngine() }),
-  // Starting can take longer than the phone's RPC timeout: start in the background.
-  'stt.start': async () => {
-    startSttInBackground();
-    return sttStatus();
-  },
-  'stt.stop': async () => {
-    await stopService();
-    return sttStatus();
   },
   'stt.stream.start': async ({ lang = 'ru' } = {}, { deviceId } = {}) =>
     remoteDictation.start({ lang }, deviceId || ''),
@@ -3923,15 +3898,12 @@ ipcMain.handle('engine:switch', (_e, projectId, target, mode = 'full', records =
 ipcMain.handle('engine:models', (_e, engine) => (engine === 'claude' ? claudeModels() : engines[engine].listModels()));
 
 function usageFilters(input = {}) {
-const grokLimits = createGrokLimits();
-
   const range = input.range === 'all' ? 'all' : Math.max(1, Math.min(365, Number(input.range) || 7));
   return {
     since: range === 'all' ? 0 : Date.now() - range * 24 * 60 * 60 * 1000,
     projectId: input.projectId || '',
     engine: isEngine(input.engine) ? input.engine : '',
     limit: input.limit,
-    grokLimits,
     offset: input.offset,
   };
 }
@@ -3951,12 +3923,15 @@ function usageTurnData(turnId) {
   return usageStore.turnDetails(String(turnId || ''));
 }
 
+const grokLimits = createGrokLimits();
+
 async function usageLimitsData(force = false) {
   ensureLocalDb();
   const status = await loadUsageLimits({
     force: !!force,
     claudeUsage: claudeUsageStatus,
     codexRateLimits: (options) => codex.rateLimits(options),
+    grokLimits,
     store: usageStore,
   });
   win?.webContents.send('usage:limits-updated', sanitize(status));
@@ -4104,44 +4079,18 @@ ipcMain.handle('debug:removeBreakpoint', async (_e, projectId, breakpointId) => 
   return debugManager.removeBreakpoint(debugProject(projectId), breakpointId);
 });
 
-// --- STT (Whisper in Docker) ---
-ipcMain.handle('stt:status', () => sttStatus());
-ipcMain.handle('stt:start', async () => {
-  await ensureService((msg) => win?.webContents.send('stt:status', msg));
-  return sttStatus();
-});
-ipcMain.handle('stt:stop', async () => {
-  await stopService();
-  return sttStatus();
-});
-ipcMain.handle('stt:transcribe', async (_e, wavData, lang) => {
-  await ensureService((msg) => win?.webContents.send('stt:status', msg));
-  return transcribe(Buffer.from(new Uint8Array(wavData)), lang || 'ru');
-});
-
 // --- Dictation: PipeWire on Linux, renderer Web Audio capture on macOS ---
 const dictation = new DictationManager({
   emit: (channel, payload) => win?.webContents.send(channel, payload),
-  getRefiner: dictationRefiner,
-  useWhisper: dictationUsesWhisper,
-  getLive: dictationLive,
+  ...dictationSpeech,
 });
-ipcMain.handle('dict:engine:get', () => getDictationEngine());
-ipcMain.handle('dict:engine:set', (_e, engine) => {
-  const next = setDictationEngine(engine);
-  if (next === 'openai') stopService().catch((err) => console.error('[stt] stop failed:', err?.message || err));
-  return next;
-});
-ipcMain.handle('dict:start', async (_e, lang) => {
-  if (dictationUsesWhisper()) await ensureService((msg) => win?.webContents.send('stt:status', msg));
-  return dictation.start(lang || 'ru', { capture: process.platform === 'darwin' ? 'renderer' : 'native' });
-});
+ipcMain.handle('dict:start', (_e, lang) => (
+  dictation.start(lang || 'ru', { capture: process.platform === 'darwin' ? 'renderer' : 'native' })));
 ipcMain.handle('dict:stop', () => dictation.stop());
 ipcMain.on('dict:audio', (_e, samples, sampleRate) => dictation.pushAudio(samples, sampleRate));
 
 app.whenReady().then(() => {
   watchDatadogUiRequests();
-  watchExistingService().catch(() => {});
   // app:// → files from dist/renderer (prod). We resolve the URL path inside dist,
   // not letting it escape the directory.
   if (!VITE_DEV) {

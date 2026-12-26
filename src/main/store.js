@@ -284,20 +284,6 @@ export function removeProject(id) {
   scheduleStore();
 }
 
-// Who writes dictated text: OpenAI on the ChatGPT subscription, the Whisper service, or both.
-const DICTATION_ENGINES = ['openai', 'both', 'whisper'];
-
-export function getDictationEngine() {
-  const engine = ensureStore().dictationEngine;
-  return DICTATION_ENGINES.includes(engine) ? engine : 'openai';
-}
-
-export function setDictationEngine(engine) {
-  ensureStore().dictationEngine = engine;
-  scheduleStore();
-  return getDictationEngine();
-}
-
 export function getWindowBounds() {
   return ensureStore().windowBounds || null;
 }

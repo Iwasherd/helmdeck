@@ -46,29 +46,7 @@ export function deckActions() {
     { name: 'Document project features', desc: 'Write a QA reference for how each project feature works', run: () => runUiAction('project:document-features') },
     { name: '🔄 New session', desc: 'Restart the agent without previous context', run: restartFresh },
     { name: '⇲ Compact', desc: 'Compact session context', run: () => runSlashCommand('compact') },
-    { name: '🎙 Start Whisper', desc: 'Start the local speech-to-text container now', run: startWhisper },
-    { name: '⏹ Stop Whisper', desc: 'Stop the local speech-to-text container and free GPU memory', run: stopWhisper },
   ];
-}
-
-async function startWhisper() {
-  const id = state.activeId;
-  try {
-    const status = await deck.sttStart();
-    if (id) addInfo(id, `Whisper is running (${status.model}). It stops after ${status.idleMinutes} min without use.`);
-  } catch (err) {
-    if (id) addInfo(id, `Whisper start failed: ${err?.message || err}`);
-  }
-}
-
-async function stopWhisper() {
-  const id = state.activeId;
-  try {
-    await deck.sttStop();
-    if (id) addInfo(id, 'Whisper stopped. GPU memory is free. Dictation starts it again.');
-  } catch (err) {
-    if (id) addInfo(id, `Whisper stop failed: ${err?.message || err}`);
-  }
 }
 
 export async function stopCurrentTurn() {

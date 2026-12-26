@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import { transcribe as sttTranscribe } from './stt.js';
 
 // Microphone capture runs through PipeWire (pw-record) in the main process.
 // That avoids browser getUserMedia, which tags the stream as "communication"
@@ -13,14 +12,13 @@ const VAD_THRESHOLD = 0.012;
 const SILENCE_FLUSH_MS = 500;
 const MAX_SEGMENT_MS = 8000;
 const MIN_SEGMENT_MS = 350;
-const INTERIM_EVERY_MS = 800;
-// Whisper invents phrases ("Thank you", "Subscribe") for silence and short noise. Skip segments
-// with too little voiced audio and cut long silence before and after the speech.
+// Speech models invent phrases for silence and short noise. Skip segments with too little voiced
+// audio and cut long silence before and after the speech.
 const MIN_VOICED_MS = 300;
 const PAD_FRAMES = 3;
-// The refiner gets blocks of whole phrases. Longer blocks give better context and cost less;
+// A recording is recognized in blocks of whole phrases. Longer blocks give better context and cost less;
 // shorter blocks keep the wait after the recording short.
-const REFINE_BLOCK_MS = 20_000;
+const BLOCK_MS = 20_000;
 
 export function float32ToPcm16(input, sourceRate = RATE) {
   let samples;
@@ -66,13 +64,10 @@ function buildWav(pcm) {
 }
 
 export class DictationManager {
-  constructor({ emit, transcribe = sttTranscribe, getRefiner = () => null, useWhisper = () => true, getLive = () => null }) {
+  constructor({ emit, recognize, openLive = () => null }) {
     this.emit = emit; // (channel, payload)
-    this.transcribe = transcribe;
-    // Returns a slower, more exact (wav, lang) => text, or null when it is turned off.
-    this.getRefiner = getRefiner;
-    this.useWhisper = useWhisper; // false: no drafts, the refiner alone writes the text
-    this.getLive = getLive; // returns open({ lang, onText, onError }) of a live recognizer, or null
+    this.recognize = recognize; // (wav, lang) => text of a recorded block
+    this.openLive = openLive; // ({ lang, onText, onError }) => live recognizer, or null
     this.latest = null; // the newest recording; late results of older ones are dropped
     this.proc = null;
     this.pipeline = null;
@@ -126,9 +121,7 @@ export class DictationManager {
     let segMs = 0;
     let speech = false;
     let silenceMs = 0;
-    let sinceInterim = 0;
     let segId = 0;
-    let interimBusy = false;
     let firstVoiced = -1;
     let lastVoiced = -1;
     let voicedMs = 0;
@@ -139,18 +132,16 @@ export class DictationManager {
     ));
 
     const resetSegment = () => {
-      segChunks = []; segMs = 0; speech = false; silenceMs = 0; sinceInterim = 0;
+      segChunks = []; segMs = 0; speech = false; silenceMs = 0;
       firstVoiced = -1; lastVoiced = -1; voicedMs = 0;
     };
 
-    let refine = this.getRefiner();
-    const drafting = !refine || this.useWhisper();
     // With a live recognizer the blocks are only kept, in case it fails.
     let live = null;
     let hadLive = false;
     let released = false;
     let blocks = [];
-    let block = []; // phrases that wait for the refiner: { id, pcm, text: Promise of the draft or null }
+    let block = []; // phrases of the next block: { id, pcm }
     const jobs = new Set();
 
     const emitFinal = (id, text) => {
@@ -170,54 +161,35 @@ export class DictationManager {
 
     const flush = () => {
       if (!speech || segMs < MIN_SEGMENT_MS || voicedMs < MIN_VOICED_MS) return;
-      const pcm = voicedAudio();
-      const id = segId;
-      let text = null;
-      if (drafting) {
-        text = this.transcribe(buildWav(pcm), lang).then((t) => (t || '').trim());
-        track(id, text.then((t) => emitFinal(id, t)));
-      }
-      if (!refine) return;
       // The live text has id 0, so the first recorded phrase must replace it.
-      block.push({ id: hadLive && !blocks.length && !block.length && !released ? 0 : id, pcm, text });
-      if (block.reduce((bytes, phrase) => bytes + phrase.pcm.length, 0) >= (REFINE_BLOCK_MS * RATE * 2) / 1000) closeBlock();
+      const id = hadLive && !blocks.length && !block.length && !released ? 0 : segId;
+      block.push({ id, pcm: voicedAudio() });
+      if (block.reduce((bytes, phrase) => bytes + phrase.pcm.length, 0) >= (BLOCK_MS * RATE * 2) / 1000) closeBlock();
     };
 
     const closeBlock = () => {
       if (block.length) blocks.push(block);
       block = [];
-      if (!live) refineBlocks();
+      if (!live) recognizeBlocks();
     };
 
-    const refineBlocks = () => {
+    const recognizeBlocks = () => {
       if (blocks.length) released = true;
-      blocks.splice(0).forEach(refineBlock);
-    };
-
-    // Replaces the text of a block: the first phrase gets the refined text, the others become empty.
-    const refineBlock = (phrases) => {
-      if (!refine) return;
-      const refined = refine(buildWav(Buffer.concat(phrases.map((phrase) => phrase.pcm))), lang);
-      track(phrases[0].id, (async () => {
-        const [result, ...drafts] = await Promise.allSettled([refined, ...phrases.map((phrase) => phrase.text)]);
-        if (result.status === 'rejected') {
-          if (!drafting) throw new Error(`OpenAI did not recognize the speech. ${result.reason?.message || result.reason}`);
-          if (!refine) return; // reported once for the whole recording
-          refine = null;
-          throw new Error(`OpenAI did not refine the text, the Whisper text stays. ${result.reason?.message || result.reason}`);
-        }
-        const text = result.value.trim();
-        const nothingSaid = drafting && drafts.every((draft) => draft.status === 'fulfilled' && !draft.value);
-        if (!text || nothingSaid) return;
-        phrases.forEach((phrase, i) => emitFinal(phrase.id, i ? '' : text));
-      })());
+      for (const phrases of blocks.splice(0)) {
+        const wav = buildWav(Buffer.concat(phrases.map((phrase) => phrase.pcm)));
+        const { id } = phrases[0];
+        track(id, Promise.resolve(this.recognize(wav, lang)).then(
+          (text) => { if (text.trim()) emitFinal(id, text.trim()); },
+          (error) => { throw new Error(`OpenAI did not recognize the speech. ${error?.message || error}`); },
+        ));
+      }
     };
 
     const finishLive = async () => {
       const text = await live.finish().catch(() => ''); // onError has reported the reason
       live = null;
-      if (!text) refineBlocks();
-      else if (this.latest === pipeline) this.emit('dict:final', { id: 0, text });
+      if (text) emitFinal(0, text);
+      else recognizeBlocks();
     };
 
     const finish = async () => {
@@ -243,7 +215,6 @@ export class DictationManager {
 
         segChunks.push(Buffer.from(frame));
         segMs += FRAME_MS;
-        sinceInterim += FRAME_MS;
         if (rms > VAD_THRESHOLD) {
           speech = true;
           silenceMs = 0;
@@ -251,18 +222,6 @@ export class DictationManager {
           lastVoiced = segChunks.length - 1;
           voicedMs += FRAME_MS;
         } else silenceMs += FRAME_MS;
-
-        // Live draft of the current segment
-        if (drafting && speech && voicedMs >= MIN_VOICED_MS && !interimBusy && sinceInterim >= INTERIM_EVERY_MS && segMs >= 600) {
-          interimBusy = true;
-          sinceInterim = 0;
-          const wav = buildWav(voicedAudio());
-          const id = segId;
-          this.transcribe(wav, lang)
-            .then((t) => { if (id === segId && this.pipeline === pipeline) this.emit('dict:interim', { id, text: (t || '').trim() }); })
-            .catch(() => {})
-            .finally(() => { interimBusy = false; });
-        }
 
         const pauseHit = speech && silenceMs >= SILENCE_FLUSH_MS;
         const tooLong = segMs >= MAX_SEGMENT_MS;
@@ -277,15 +236,15 @@ export class DictationManager {
     };
 
     pipeline = { ingest, finish };
-    live = this.getLive()?.({
+    live = this.openLive({
       lang,
       onText: (text) => { if (live && this.latest === pipeline) this.emit('dict:interim', { id: 0, text }); },
       onError: (error) => {
         live = null;
         this.emit('dict:error', { message: `No live text, it comes after the recording. ${error.message || error}` });
-        refineBlocks();
+        recognizeBlocks();
       },
-    }) || null;
+    });
     hadLive = !!live;
     return pipeline;
   }

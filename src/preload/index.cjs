@@ -230,17 +230,10 @@ contextBridge.exposeInMainWorld('deck', {
   onBrowserAction: (cb) => ipcRenderer.on('browser:action', (_e, msg) => cb(msg)),
   browserActionResult: (id, result) => ipcRenderer.send('browser:action-result', id, result),
 
-  // STT
-  transcribe: (wavArrayBuffer, lang) => ipcRenderer.invoke('stt:transcribe', wavArrayBuffer, lang),
-  sttStatus: () => ipcRenderer.invoke('stt:status'),
-  sttStart: () => ipcRenderer.invoke('stt:start'),
-  sttStop: () => ipcRenderer.invoke('stt:stop'),
 
   // Dictation (PipeWire on Linux, renderer Web Audio on macOS)
   dictStart: (lang) => ipcRenderer.invoke('dict:start', lang),
   dictStop: () => ipcRenderer.invoke('dict:stop'),
-  dictEngine: () => ipcRenderer.invoke('dict:engine:get'),
-  setDictEngine: (engine) => ipcRenderer.invoke('dict:engine:set', engine),
   dictAudio: (samples, sampleRate) => ipcRenderer.send('dict:audio', samples, sampleRate),
   onDictInterim: (cb) => ipcRenderer.on('dict:interim', (_e, p) => cb(p)),
   onDictFinal: (cb) => ipcRenderer.on('dict:final', (_e, p) => cb(p)),
@@ -284,7 +277,6 @@ contextBridge.exposeInMainWorld('deck', {
     ipcRenderer.on('permission:resolved', (_e, requestId, detail) => cb(requestId, detail)),
   onPermissionCancelled: (cb) =>
     ipcRenderer.on('permission:cancelled', (_e, requestId) => cb(requestId)),
-  onSttStatus: (cb) => ipcRenderer.on('stt:status', (_e, msg) => cb(msg)),
   toggleDevTools: () => ipcRenderer.invoke('debug:toggleDevTools'),
   usageDashboard: (filters) => ipcRenderer.invoke('usage:dashboard', filters),
   usageTurn: (turnId) => ipcRenderer.invoke('usage:turn', turnId),

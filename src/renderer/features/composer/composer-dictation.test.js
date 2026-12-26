@@ -8,7 +8,6 @@ const on = {};
 let finishRecording;
 
 globalThis.deck = {
-  onSttStatus: vi.fn(),
   onDictInterim: vi.fn(),
   onDictFinal: (cb) => { on.final = cb; },
   onDictPending: vi.fn(),

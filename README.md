@@ -21,7 +21,7 @@ through an end-to-end encrypted relay, so you can follow and steer your agents f
 | Debugger | Breakpoints and stepping for Node, Bun and Go (CDP and Delve DAP), available to the agent. |
 | Knowledge base | A per-project knowledge base with hybrid (keyword + embedding) search, plus anonymized export. |
 | Secure data gateway | The agent writes SQL and log queries; Helmdeck runs them locally and returns only masked results. See [docs/secure-gateway.md](docs/secure-gateway.md). |
-| Voice | Dictation on the ChatGPT subscription through Codex, with a local Whisper service, or with both, on the desktop and from the phone. |
+| Voice | Dictation on the ChatGPT subscription through Codex, on the desktop and from the phone. |
 | Remote access | Pair a phone with a QR code. Traffic is end-to-end encrypted; the relay only forwards ciphertext. |
 | Extensions | Load private extensions from `<userData>/extensions/<name>/index.js` without forking the app. |
 
@@ -58,8 +58,7 @@ flowchart LR
   - [Google Antigravity CLI](https://antigravity.google/docs/cli) (`agy`)
 
   **Tools → Integrations** shows which subscriptions work, installs Grok and Antigravity, and signs you in through the browser.
-- Optional: `git`, `gh` or a GitLab token for forge features, `kubectl` for the secure gateway,
-  a local Whisper server for dictation.
+- Optional: `git`, `gh` or a GitLab token for forge features, `kubectl` for the secure gateway.
 
 ## Getting started
 
