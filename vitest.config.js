@@ -12,6 +12,8 @@ export default defineConfig({
     include: ['src/renderer/**/*.test.js', 'src/main/**/*.test.js', 'src/remote/**/*.test.js', 'src/shared/**/*.test.js'],
     setupFiles: ['src/renderer/test/setup.js'],
     globals: false,
+    // Node 25+ has its own localStorage, which hides the one from jsdom.
+    execArgv: ['--no-experimental-webstorage'],
   },
   // @testing-library/svelte mounts client components -> browser resolution is needed
   resolve: {

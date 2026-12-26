@@ -50,7 +50,7 @@ flowchart LR
 ## Requirements
 
 - Linux or macOS.
-- Node.js 24 and npm.
+- Node.js 26 (LTS) and npm.
 - At least one agent CLI, signed in:
   - [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`)
   - [Codex CLI](https://github.com/openai/codex) (`codex`)
