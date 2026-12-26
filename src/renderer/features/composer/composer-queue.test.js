@@ -72,7 +72,7 @@ describe('composer request queue', () => {
 
     session.busy = false;
     await composer.dispatchNextQueued('worktree');
-    expect(sendMessage).toHaveBeenCalledWith('worktree', 'Fix the pipeline');
+    expect(sendMessage).toHaveBeenCalledWith('worktree', 'Fix the pipeline', expect.objectContaining({ taskId: '' }));
     expect(session.requestQueue).toEqual([]);
     expect(onStatus).toHaveBeenCalledWith('delivered');
   });

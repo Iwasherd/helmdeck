@@ -97,6 +97,8 @@ describe('Claude session runtime configuration', () => {
       effortLevel: DEFAULT_CLAUDE_EFFORT,
       permissions: { deny: expect.arrayContaining(['Read(private)', 'Grep(private/**)']) },
     });
+    expect(config.settings.permissions).not.toHaveProperty('allow');
+    expect(buildClaudeRuntimeConfig({}, '', '/data/tasks').settings.permissions).toEqual({ allow: ['Read(//data/tasks/**)'] });
     expect(config).not.toHaveProperty('maxTurns');
     expect(config).not.toHaveProperty('maxBudgetUsd');
     expect(config.systemPrompt.append).toContain('Use subagents only when they save main-context tokens');

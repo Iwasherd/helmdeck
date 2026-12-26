@@ -82,7 +82,7 @@ describe('desktop task board', () => {
     sessionState('p1').busy = false;
     composerStore.text = 'Hello';
     await send();
-    expect(deck.sendMessage).toHaveBeenLastCalledWith('p1', 'Hello');
+    expect(deck.sendMessage).toHaveBeenLastCalledWith('p1', 'Hello', expect.objectContaining({ taskId: '', text: 'Hello' }));
   });
 
   it('sends an action and an own prompt in the open task and keeps the draft', async () => {

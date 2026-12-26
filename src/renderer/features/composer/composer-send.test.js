@@ -91,7 +91,7 @@ describe('composer send reliability', () => {
       globalThis.deck.sendMessage.mockResolvedValue(undefined);
       composerStore.text = 'why does it fail?';
       expect(await send()).toBe(true);
-      expect(globalThis.deck.sendMessage).toHaveBeenCalledWith('project-1', '[Deck topic tab: PAY-1511 — Refund bug]\n\nwhy does it fail?');
+      expect(globalThis.deck.sendMessage).toHaveBeenCalledWith('project-1', '[Deck topic tab: PAY-1511 — Refund bug]\n\nwhy does it fail?', expect.objectContaining({ taskId: '', text: 'why does it fail?' }));
       const bubble = chatStore.records.find((r) => r.cls === 'user');
       expect(bubble.text).toBe('why does it fail?');
       expect(globalThis.deck.addTopicRefs).toHaveBeenCalledWith('project-1', topic.id, [expect.objectContaining({ cls: 'user', ts: bubble.ts })]);
@@ -121,7 +121,7 @@ describe('composer send reliability', () => {
       topicsStore.active = 'all';
       composerStore.text = 'plain';
       await send();
-      expect(globalThis.deck.sendMessage).toHaveBeenLastCalledWith('project-1', 'plain');
+      expect(globalThis.deck.sendMessage).toHaveBeenLastCalledWith('project-1', 'plain', expect.objectContaining({ taskId: '', text: 'plain' }));
       expect(globalThis.deck.addTopicRefs).not.toHaveBeenCalled();
     });
   });

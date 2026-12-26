@@ -1,11 +1,15 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { splitTaskBlocks, taskCardText } from '../shared/task-block.js';
 
-// The task board of a project: <baseDir>/<projectId>.json. The agent adds tasks and keeps their
-// summaries; only the user moves, closes, pins and removes them. Each task keeps its own
-// conversation here, because the project chat is bounded and drops old messages.
+// The task board of a project: <baseDir>/<projectId>.json. The agent and the user both move tasks;
+// only the user pins and removes them. Each task keeps its own history here, because the project
+// chat is bounded and the agent forgets old turns when its context is compacted.
+//
+// The same data is written as Markdown for the agent: <baseDir>/<projectId>/index.md and one file
+// per task. The agent reads the file of a task when it needs it, so the history costs no tokens
+// in other turns. The files are output only: the board never reads them back.
 
 const PROJECT_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const DEFAULT_STEPS = ['Analyze', 'Do', 'Check', 'Close'];
@@ -14,7 +18,9 @@ const MAX_STEPS = 8;
 const MAX_ACTIONS = 12;
 const MAX_PROMPTS = 30;
 const MAX_PROMPT_CHARS = 4000;
-const MAX_MESSAGES = 200;
+const MAX_MESSAGES = 500;
+const MAX_NOTE_CHARS = 1000;
+const STATES = ['active', 'waiting', 'done'];
 const MAX_MESSAGE_CHARS = 64 * 1024;
 
 const line = (value, max) => String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
@@ -53,9 +59,53 @@ function publicTask({ messages, actions = [], ...task }) {
   return { ...task, actions: current.length ? current : [DEFAULT_ACTION], messageCount: messages.length };
 }
 
+const taskName = (task) => [task.key, task.title === task.key ? '' : task.title].filter(Boolean).join(' — ');
+const stepText = (task) => (task.state === 'done'
+  ? 'Done'
+  : `Step ${task.step + 1} of ${task.steps.length}: ${task.steps[task.step]}${task.state === 'waiting' ? ' (waiting)' : ''}`);
+const clock = (ts) => new Date(ts).toISOString().slice(0, 16).replace('T', ' ');
+
+function indexMarkdown(tasks) {
+  const rows = (done) => tasks.filter((task) => (task.state === 'done') === done)
+    .map((task) => `- ${taskName(task)} · ${stepText(task)} · ${task.id}.md`);
+  return ['# Open tasks', ...rows(false), '', '# Done', ...rows(true), ''].join('\n');
+}
+
+// Facts and moves come first, so the agent can stop reading before the conversation.
+function taskMarkdown(task) {
+  const moves = task.messages.filter((message) => message.role === 'info');
+  const talk = task.messages.filter((message) => message.role !== 'info');
+  return [
+    `# ${taskName(task)}`,
+    task.url,
+    stepText(task),
+    `Steps: ${task.steps.map((step, index) => `${index + 1}. ${step}`).join(' · ')}`,
+    `\n## Known so far\n${task.summary || '(nothing yet)'}`,
+    `\n## History (UTC)\n${moves.map(({ ts, text }) => `- ${clock(ts)} ${text}`).join('\n') || '(no moves yet)'}`,
+    `\n## Conversation (UTC)\n${talk.map(({ ts, role, text }) => `### ${role} ${clock(ts)}\n${text}`).join('\n\n') || '(empty)'}`,
+  ].filter(Boolean).join('\n').concat('\n');
+}
+
+// The oldest messages leave first; the moves stay as long as there is something else to drop.
+function withMessage(messages, message) {
+  const next = [...messages, message];
+  if (next.length <= MAX_MESSAGES) return next;
+  const drop = Math.max(next.findIndex((item) => item.role !== 'info'), 0);
+  return next.filter((_item, index) => index !== drop);
+}
+
+// A move or a note of the agent, kept in the history of the task.
+function logMove(task, old, note = '') {
+  const moved = !!old && (old.step !== task.step || old.state !== task.state);
+  if (!moved && !note) return task;
+  const text = [stepText(task), note].filter(Boolean).join(' — ');
+  return { ...task, messages: withMessage(task.messages, { id: randomBytes(6).toString('hex'), role: 'info', text, ts: Date.now() }) };
+}
+
 export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
   const boards = new Map();
   const turns = new Map(); // projectId → id of the task the current turn belongs to
+  const chatMessages = new Map(); // projectId → user message of a turn in the project chat
 
   function file(projectId) {
     if (typeof projectId !== 'string' || !PROJECT_ID_RE.test(projectId)) throw new Error('Invalid project id');
@@ -82,12 +132,29 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
 
   const board = (projectId) => load(projectId).tasks;
 
+  const memoryDir = (projectId) => file(projectId).replace(/\.json$/, '');
+
+  function writeMemory(projectId, tasks, before = []) {
+    const dir = memoryDir(projectId);
+    const fresh = !existsSync(join(dir, 'index.md'));
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    for (const task of tasks) {
+      if (fresh || !before.includes(task)) writeFileSync(join(dir, `${task.id}.md`), taskMarkdown(task), { mode: 0o600 });
+    }
+    for (const { id } of before) {
+      if (!tasks.some((task) => task.id === id)) rmSync(join(dir, `${id}.md`), { force: true });
+    }
+    writeFileSync(join(dir, 'index.md'), indexMarkdown(tasks), { mode: 0o600 });
+  }
+
   function save(projectId, tasks, prompts = load(projectId).prompts) {
+    const before = load(projectId).tasks;
     boards.set(projectId, { tasks, prompts });
     const path = file(projectId);
     mkdirSync(baseDir, { recursive: true, mode: 0o700 });
     writeFileSync(`${path}.tmp`, JSON.stringify({ tasks, prompts }, null, 2), { mode: 0o600 });
     renameSync(`${path}.tmp`, path);
+    writeMemory(projectId, tasks, before);
     onChange(projectId, snapshot(projectId));
   }
 
@@ -105,25 +172,26 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
   function publish(projectId, rows) {
     const tasks = [...board(projectId)];
     const now = Date.now();
+    const ids = new Set();
     for (const row of rows) {
       const key = line(row.key, 60);
       const title = line(row.title, 160) || key;
-      const same = (task) => (key
-        ? task.key.toUpperCase() === key.toUpperCase()
-        : !task.key && task.title.toLowerCase() === title.toLowerCase());
-      const index = tasks.findIndex(same);
+      // The agent can add a key later or leave it out, so the title also identifies a task.
+      const byKey = key ? tasks.findIndex((task) => task.key.toUpperCase() === key.toUpperCase()) : -1;
+      const index = byKey >= 0 ? byKey : tasks.findIndex((task) => (
+        (!key || !task.key) && task.title.toLowerCase() === title.toLowerCase()));
       const old = tasks[index];
       const steps = cleanSteps(row.steps) || old?.steps || DEFAULT_STEPS;
       const task = {
         ...(old || {
           id: randomBytes(6).toString('hex'),
-          key,
-          state: row.state === 'waiting' ? 'waiting' : 'active',
-          step: clampStep(row.step - 1, steps),
+          state: 'active',
+          step: 0,
           pinned: false,
           createdAt: now,
           messages: [],
         }),
+        key: old?.key || key,
         title: line(row.title, 160) || old?.title || key,
         url: webUrl(row.url) || old?.url || '',
         summary: String(row.summary ?? '').trim().slice(0, 4000) || old?.summary || '',
@@ -133,11 +201,16 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
           : (old && steps.join('\n') === old.steps.join('\n') ? old.actions || [] : []),
         updatedAt: now,
       };
-      task.step = clampStep(task.step, steps);
-      if (old) tasks[index] = task;
-      else if (tasks.length < MAX_TASKS) tasks.push(task);
+      if (STATES.includes(row.state)) task.state = row.state;
+      if (task.state === 'done') task.pinned = false;
+      task.step = clampStep(row.step == null ? task.step : row.step - 1, steps);
+      const logged = logMove(task, old, line(row.note, MAX_NOTE_CHARS));
+      if (old) tasks[index] = logged;
+      else if (tasks.length < MAX_TASKS) tasks.push(logged);
+      ids.add(logged.id);
     }
     save(projectId, tasks);
+    return [...ids];
   }
 
   function addMessage(projectId, taskId, message) {
@@ -147,12 +220,19 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
       task.id !== taskId || !text || task.messages.some((item) => item.id === id) ? task : {
         ...task,
         updatedAt: Date.now(),
-        messages: [...task.messages, { id, role: message.role, text, ts: Date.now() }].slice(-MAX_MESSAGES),
+        messages: withMessage(task.messages, { id, role: message.role, text, ts: Date.now() }),
       })));
   }
 
   return {
     snapshot,
+
+    // Folder with the Markdown memory of the tasks. The agent gets this path when it starts.
+    memoryDir(projectId) {
+      const dir = memoryDir(projectId);
+      if (!existsSync(join(dir, 'index.md'))) writeMemory(projectId, board(projectId));
+      return dir;
+    },
 
     messages(projectId, taskId) {
       return find(projectId, taskId).messages;
@@ -162,12 +242,12 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
     update(projectId, taskId, patch = {}) {
       const current = find(projectId, taskId);
       const next = { ...current, updatedAt: Date.now() };
-      if (['active', 'waiting', 'done'].includes(patch.state)) next.state = patch.state;
+      if (STATES.includes(patch.state)) next.state = patch.state;
       if (patch.step !== undefined) next.step = clampStep(patch.step, next.steps);
       if (patch.pinned !== undefined) next.pinned = !!patch.pinned;
       if (next.state === 'done') next.pinned = false;
       save(projectId, board(projectId).map((task) => {
-        if (task.id === taskId) return next;
+        if (task.id === taskId) return logMove(next, current);
         return next.pinned && task.pinned ? { ...task, pinned: false } : task;
       }));
       return snapshot(projectId);
@@ -200,9 +280,11 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
     },
 
     // Starts a turn. With a task it returns the card for the agent, so it can continue without
-    // a new analysis; without a task the following answers stay in the project chat only.
+    // a new analysis. Without a task the message waits here: if the answer moves one task, this
+    // exchange also goes to the history of that task.
     beginTurn(projectId, taskId, { id, text } = {}) {
       if (!taskId) {
+        chatMessages.set(projectId, { id, role: 'user', text });
         if (turns.delete(projectId)) onChange(projectId, snapshot(projectId));
         return '';
       }
@@ -212,8 +294,9 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
       return taskCardText([
         `[Helmdeck task: ${[task.key, task.title].filter(Boolean).join(' — ')}]`,
         task.url,
-        `Step ${task.step + 1} of ${task.steps.length}: ${task.steps[task.step]}`,
+        stepText(task),
         task.summary ? `Known so far: ${task.summary}` : '',
+        `Full history: ${join(memoryDir(projectId), `${taskId}.md`)}`,
       ]);
     },
 
@@ -229,8 +312,13 @@ export function createTaskBoard(baseDir, { onChange = () => {} } = {}) {
         .filter((block) => block?.type === 'text').map((block) => block.text || '').join('\n');
       if (!source) return;
       const { rows, text } = splitTaskBlocks(source);
-      if (rows.length) publish(projectId, rows);
-      if (taskId && text) addMessage(projectId, taskId, { role: 'assistant', text });
+      const published = rows.length ? publish(projectId, rows) : [];
+      const chatMessage = chatMessages.get(projectId);
+      if (taskId) addMessage(projectId, taskId, { role: 'assistant', text });
+      else if (published.length === 1 && chatMessage) {
+        addMessage(projectId, published[0], chatMessage);
+        addMessage(projectId, published[0], { role: 'assistant', text });
+      }
     },
   };
 }

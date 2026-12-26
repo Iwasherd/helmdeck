@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -49,13 +49,73 @@ describe('task board', () => {
     expect(createTaskBoard(dir).snapshot(P).tasks).toEqual(tasks());
   });
 
-  it('lets the agent refresh facts but never move or reopen a task', () => {
+  it('lets the agent move a task and keeps every move in its history', () => {
     publish([{ key: 'A-1', title: 'Old', summary: 'one', steps: ['Plan', 'Build'] }]);
     const [{ id }] = tasks();
-    board.update(P, id, { step: 1 });
-    board.update(P, id, { state: 'done' });
-    publish([{ key: 'a-1', title: 'New', summary: 'two', step: 1, state: 'active' }]);
-    expect(tasks()).toEqual([expect.objectContaining({ id, title: 'New', summary: 'two', step: 1, state: 'done' })]);
+    board.update(P, id, { pinned: true });
+    publish([{ key: 'a-1', title: 'New', summary: 'two', step: 2, note: 'Plan approved' }]);
+    expect(tasks()).toEqual([expect.objectContaining({ id, title: 'New', summary: 'two', step: 1, state: 'active', pinned: true })]);
+    publish([{ key: 'A-1', summary: 'three' }]); // no move and no note
+    board.update(P, id, { state: 'waiting' });
+    publish([{ key: 'A-1', state: 'done', note: 'Released' }]);
+    expect(tasks()).toEqual([expect.objectContaining({ step: 1, state: 'done', pinned: false })]);
+    expect(board.messages(P, id).map(({ role, text }) => [role, text])).toEqual([
+      ['info', 'Step 2 of 2: Build — Plan approved'],
+      ['info', 'Step 2 of 2: Build (waiting)'],
+      ['info', 'Done — Released'],
+    ]);
+  });
+
+  it('finds a task by its title when the key appears later or is left out', () => {
+    publish([{ title: 'Loose ends' }]);
+    publish([{ key: 'loose-ends', title: 'Loose ends', step: 2 }]);
+    publish([{ title: 'loose ends', step: 3 }]);
+    expect(tasks()).toEqual([expect.objectContaining({ key: 'loose-ends', step: 2 })]);
+    publish([{ key: 'other', title: 'Loose ends' }]);
+    expect(tasks()).toHaveLength(2);
+  });
+
+  it('writes the memory of each task to its own file', () => {
+    publish([{ key: 'A-1', title: 'Bank filter', summary: 'API is ready', steps: ['Plan', 'Build'] }, { key: 'A-2', state: 'done' }]);
+    const [a, b] = tasks();
+    const read = (name) => readFileSync(join(board.memoryDir(P), name), 'utf8');
+    expect(read('index.md')).toBe(`# Open tasks\n- A-1 — Bank filter · Step 1 of 2: Plan · ${a.id}.md\n\n# Done\n- A-2 · Done · ${b.id}.md\n`);
+    board.beginTurn(P, a.id, { id: 'm1', text: 'Start it' });
+    publish([{ key: 'A-1', step: 2, note: 'Branch bank-filter' }], 'Started.');
+    const text = read(`${a.id}.md`);
+    expect(text).toContain('## Known so far\nAPI is ready');
+    expect(text).toMatch(/## History \(UTC\)\n- \S+ \S+ Step 2 of 2: Build — Branch bank-filter\n/);
+    expect(text).toMatch(/### user .*\nStart it\n\n### assistant .*\nStarted\./);
+    // A board that is older than this feature gets its files on the first use.
+    rmSync(board.memoryDir(P), { recursive: true });
+    expect(existsSync(join(createTaskBoard(dir).memoryDir(P), `${a.id}.md`))).toBe(true);
+    board.remove(P, b.id);
+    expect(existsSync(join(board.memoryDir(P), `${b.id}.md`))).toBe(false);
+  });
+
+  it('puts an exchange of the project chat into the one task that it moved', () => {
+    publish([{ key: 'A-1' }, { key: 'A-2' }]);
+    const [a, b] = tasks();
+    board.beginTurn(P, '', { id: 'm1', text: 'What is new?' });
+    board.handleEvent(P, answer('Nothing'));
+    publish([{ key: 'A-1', summary: 'x' }, { key: 'A-2', summary: 'y' }], 'Both are updated.');
+    expect([a, b].map(({ id }) => board.messages(P, id).length)).toEqual([0, 0]);
+    board.beginTurn(P, '', { id: 'm2', text: 'Finish A-1' });
+    publish([{ key: 'A-1', step: 2 }], 'Finished.');
+    expect(board.messages(P, a.id).map(({ role, text }) => [role, text])).toEqual([
+      ['info', 'Step 2 of 4: Do'], ['user', 'Finish A-1'], ['assistant', 'Finished.'],
+    ]);
+    expect(board.messages(P, b.id)).toEqual([]);
+  });
+
+  it('drops old talk before the history of a long task', () => {
+    publish([{ key: 'A-1' }]);
+    const [{ id }] = tasks();
+    publish([{ key: 'A-1', step: 2 }]);
+    for (let index = 0; index < 505; index += 1) board.beginTurn(P, id, { id: `m${index}`, text: `Message ${index}` });
+    const messages = board.messages(P, id);
+    expect(messages).toHaveLength(500);
+    expect([messages[0].text, messages[1].text, messages.at(-1).text]).toEqual(['Step 2 of 4: Do', 'Message 6', 'Message 504']);
   });
 
   it('offers the actions of the current step and a draft message when there are none', () => {
@@ -103,7 +163,7 @@ describe('task board', () => {
     publish([{ key: 'A-1', title: 'Bank filter', summary: 'API is ready', steps: ['Plan', 'Build'] }]);
     const [{ id }] = tasks();
     const card = board.beginTurn(P, id, { id: 'm1', text: 'Write the comment' });
-    expect(card).toBe('[Helmdeck task: A-1 — Bank filter]\nStep 1 of 2: Plan\nKnown so far: API is ready\n[Message about this task]');
+    expect(card).toBe(`[Helmdeck task: A-1 — Bank filter]\nStep 1 of 2: Plan\nKnown so far: API is ready\nFull history: ${join(dir, P, `${id}.md`)}\n[Message about this task]`);
     expect(stripTaskCard(`${card}\n\nFix it`)).toBe('Fix it');
     expect(stripTaskCard('Fix it')).toBe('Fix it');
     board.beginTurn(P, id, { id: 'm1', text: 'Write the comment' }); // a retry of the same message

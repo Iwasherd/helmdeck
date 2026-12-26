@@ -190,8 +190,8 @@ async function deliverRequest(projectId, item, { steer = false } = {}) {
   if (s.locked) throw new Error(s.lockLabel || 'Composer is locked');
   const prepared = await prepareRequest(projectId, item);
   // Slash commands stay untouched so the CLI still recognises them.
-  const task = item.taskId && !item.text.startsWith('/')
-    ? [{ taskId: item.taskId, id: item.id, text: sentText(item) || '[pasted text]' }] : [];
+  const task = item.text.startsWith('/')
+    ? [] : [{ taskId: item.taskId || '', id: item.id, text: sentText(item) || '[pasted text]' }];
   const result = steer && typeof deck.steerMessage === 'function'
     ? await deck.steerMessage(projectId, prepared.content, ...task)
     : await deck.sendMessage(projectId, prepared.content, ...task);

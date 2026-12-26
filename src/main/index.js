@@ -890,8 +890,16 @@ function taskContextText(project) {
   ].join('\n');
 }
 
+// A damaged board must not stop the agent.
+function taskMemoryDir(project) {
+  if (project.restrictedToolPrefix) return '';
+  try { return taskBoard.memoryDir(project.id); } catch (err) { console.error('[tasks] no task memory:', err?.message || err); return ''; }
+}
+
 function systemPromptWithTask(project, systemPrompt = '') {
-  return [systemPrompt, taskContextText(project)].filter(Boolean).join('\n\n');
+  const dir = taskMemoryDir(project);
+  const memory = dir && `Task memory folder of this project: ${dir}`;
+  return [systemPrompt, memory, taskContextText(project)].filter(Boolean).join('\n\n');
 }
 
 function markTaskContextDelivered(project) {
@@ -1669,7 +1677,7 @@ async function startProjectEngine(project, { resume = true } = {}) {
     if (!wasRunning) markTaskContextDelivered(project);
     return started;
   }
-  sessions.start(project, { resume, model: project.model || '', systemPrompt });
+  sessions.start(project, { resume, model: project.model || '', systemPrompt, readDir: taskMemoryDir(project) });
   if (!wasRunning) markTaskContextDelivered(project);
   return { resumed: !!(resume && project.lastSessionId) };
 }
@@ -3746,7 +3754,7 @@ ipcMain.handle('session:start', async (_e, projectId, { resume, systemPrompt, mo
     if (!wasRunning) markTaskContextDelivered(project);
     return { resumed: !!started?.resumed, engine };
   }
-  sessions.start(project, { resume, systemPrompt: effectiveSystemPrompt, model: model || project.model || '' });
+  sessions.start(project, { resume, systemPrompt: effectiveSystemPrompt, model: model || project.model || '', readDir: taskMemoryDir(project) });
   if (!wasRunning) markTaskContextDelivered(project);
   return { resumed: !!(resume && project.lastSessionId), engine: 'claude' };
 });

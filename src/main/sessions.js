@@ -41,7 +41,8 @@ export function normalizeClaudeEffort(value) {
   return CLAUDE_EFFORTS.has(effort) ? effort : DEFAULT_CLAUDE_EFFORT;
 }
 
-export function buildClaudeRuntimeConfig(project = {}, systemPrompt = '') {
+// readDir: a folder outside the project that the agent may read without a question.
+export function buildClaudeRuntimeConfig(project = {}, systemPrompt = '', readDir = '') {
   const effort = normalizeClaudeEffort(project.claudeEffort);
   const deny = buildDenyRules(project.excludes || []);
   const append = withDeckQuestionnairePrompt(
@@ -53,7 +54,9 @@ export function buildClaudeRuntimeConfig(project = {}, systemPrompt = '') {
       autoCompactEnabled: true,
       autoCompactWindow: CLAUDE_AUTO_COMPACT_TOKENS,
       effortLevel: effort,
-      ...(deny.length ? { permissions: { deny } } : {}),
+      ...(deny.length || readDir ? {
+        permissions: { ...(deny.length ? { deny } : {}), ...(readDir ? { allow: [`Read(/${readDir}/**)`] } : {}) },
+      } : {}),
     },
     systemPrompt: { type: 'preset', preset: 'claude_code', append },
   };
@@ -228,7 +231,7 @@ export class SessionManager {
     }
   }
 
-  start(project, { resume = false, systemPrompt = '', model = '' } = {}) {
+  start(project, { resume = false, systemPrompt = '', model = '', readDir = '' } = {}) {
     if (this.sessions.has(project.id)) return;
 
     // Queue of incoming user messages as an async generator
@@ -264,7 +267,7 @@ export class SessionManager {
     const manager = this;
     // One gateway per session: its pseudonym map must stay stable for the whole conversation.
     const gateway = this.secureGatewayFor(project);
-    const runtime = buildClaudeRuntimeConfig(project, [systemPrompt, gateway?.prompt].filter(Boolean).join('\n\n'));
+    const runtime = buildClaudeRuntimeConfig(project, [systemPrompt, gateway?.prompt].filter(Boolean).join('\n\n'), readDir);
     // CLI stderr carries OAuth links for remote MCP servers. Forward them to the renderer
     // so the Authenticate button opens the sign-in page.
     const onStderr = (data) => {
