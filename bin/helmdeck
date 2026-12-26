@@ -38,7 +38,8 @@ if [ -s "$HOME/.nvm/nvm.sh" ]; then
 fi
 if [ -x /opt/homebrew/bin/brew ]; then eval "$(/opt/homebrew/bin/brew shellenv)"; fi
 if [ -x /usr/local/bin/brew ]; then eval "$(/usr/local/bin/brew shellenv)"; fi
-export PATH="$HOME/.nvm/versions/node/v24.13.0/bin:$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+# The selected nvm version (NVM_BIN) goes before the Node of Homebrew.
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:${NVM_BIN:+$NVM_BIN:}/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 # The microphone must not mute other sound: Chromium tags getUserMedia
 # with the "phone" role, and PulseAudio/PipeWire (module-role-ducking) ducks the others.
